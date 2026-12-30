@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 /// Removes an app with the files it left around: drop it here or pick it
 /// from the list, look at what was found, then move it all to the Trash.
 struct AppsPage: View {
+    @State private var showsLoginItems = false
     @State private var apps: [RemovableApp]?
     @State private var query = ""
     @State private var selected: RemovableApp?
@@ -13,7 +14,17 @@ struct AppsPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             SettingsPageHeader(tab: .apps) { EmptyView() }
-            if let selected {
+            if selected == nil {
+                Picker("", selection: $showsLoginItems) {
+                    Text(Localizer.string("apps.tab")).tag(false)
+                    Text(Localizer.string("login.items")).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            }
+            if showsLoginItems && selected == nil {
+                LoginItemsView()
+            } else if let selected {
                 AppRemovalView(app: selected) { result in
                     self.selected = nil
                     if let result {
@@ -47,6 +58,10 @@ struct AppsPage: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: AppRemovalService.showNotification)) { note in
             if let url = note.object as? URL { show(url) }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AppRemovalService.showLoginItems)) { _ in
+            selected = nil
+            showsLoginItems = true
         }
     }
 

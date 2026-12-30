@@ -75,6 +75,8 @@ enum FeatureIcon {
         "set.switcher": ("rectangle.stack.fill", .cyan), "set.snap": ("rectangle.split.2x1.fill", .blue),
         "set.snap_more": ("rectangle.split.3x1.fill", .indigo), "set.layouts": ("square.grid.2x2.fill", .purple),
         "set.desktop": ("menubar.dock.rectangle", .teal), "set.arrangements": ("rectangle.3.group.fill", .orange),
+        "set.quit_hold": ("command", .gray), "set.last_window": ("xmark.rectangle.fill", .red), "set.frozen": ("exclamationmark.triangle.fill", .orange),
+        "set.break": ("figure.walk", .green), "set.clean": ("bubbles.and.sparkles.fill", .cyan),
         "set.scroll": ("computermouse.fill", .teal), "set.swipe": ("hand.draw.fill", .blue), "set.tap3": ("hand.tap.fill", .purple), "set.color": ("eyedropper", .orange), "set.devices": ("battery.75percent", .green),
         "set.cut": ("scissors", .orange), "set.paste_image": ("photo.fill", .pink), "set.enter": ("return", .blue),
         "set.f2": ("character.cursor.ibeam", .indigo), "set.backspace": ("delete.left.fill", .gray),

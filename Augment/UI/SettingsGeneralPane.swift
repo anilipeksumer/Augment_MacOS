@@ -48,6 +48,14 @@ struct GeneralPage: View {
             }
 
             Section {
+                SettingsBackupRows()
+            } header: {
+                Text(Localizer.string("backup.title"))
+            } footer: {
+                Caption("backup.d")
+            }
+
+            Section {
                 permissionRow(.accessibility, why: "set.perm.accessibility")
                 permissionRow(.screenRecording, why: "set.perm.screen")
                 permissionRow(.finderAutomation, why: "set.perm.finder")

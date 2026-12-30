@@ -198,6 +198,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ScrollDirectionService.shared.stop()
         TrackpadTapService.shared.stop()
         TitleBarSwipeService.shared.stop()
+        QuitGuardService.shared.stop()
+        CleaningMode.shared.stop()
         windowSwitcherService.stop()
         QuickPanelController.shared.close()
         DisplayBrightnessService.shared.restoreSoftwareDimming()
@@ -288,6 +290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                      action: #selector(showTour),
                      keyEquivalent: "").target = self
         menu.addItem(withTitle: Localizer.string("apps.menu"), action: #selector(showApps), keyEquivalent: "").target = self
+        menu.addItem(withTitle: Localizer.string("clean.menu"), action: #selector(startCleaning), keyEquivalent: "").target = self
         if preferences.windowArrangementsEnabled {
             let item = menu.addItem(withTitle: Localizer.string("arr.menu"), action: nil, keyEquivalent: "")
             let submenu = NSMenu()
@@ -325,6 +328,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func showApps() {
         NotificationCenter.default.post(name: QuickPanelController.openSettingsNotification, object: SettingsTab.apps.rawValue)
+    }
+
+    @objc private func startCleaning() {
+        if !CleaningMode.shared.start() { FeaturePermission.accessibility.request() }
     }
 
     @objc private func checkForUpdates() { UpdateService.shared.checkNow() }
@@ -424,6 +431,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         requestPermissionsWhenEnabled(preferences.$fileCutPasteEnabled, key: AppGroupKey.fileCutPasteEnabled)
         requestPermissionsWhenEnabled(preferences.$showDesktopEnabled, key: AppGroupKey.showDesktopEnabled)
         requestPermissionsWhenEnabled(preferences.$windowArrangementsEnabled, key: AppGroupKey.windowArrangementsEnabled)
+        requestPermissionsWhenEnabled(preferences.$quitGuardEnabled, key: AppGroupKey.quitGuardEnabled)
+        requestPermissionsWhenEnabled(preferences.$lastWindowQuitEnabled, key: AppGroupKey.lastWindowQuitEnabled)
+        requestPermissionsWhenEnabled(preferences.$frozenAppsEnabled, key: AppGroupKey.frozenAppsEnabled)
         requestPermissionsWhenEnabled(preferences.$trackpadMiddleClick, key: AppGroupKey.trackpadMiddleClick)
         requestPermissionsWhenEnabled(preferences.$trackpadTitleSwipe, key: AppGroupKey.trackpadTitleSwipe)
         requestPermissionsWhenEnabled(preferences.$mouseScrollReversed, key: AppGroupKey.mouseScrollReversed)
@@ -547,6 +557,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Needs Accessibility; called again the moment that is granted.
         preferences.mouseScrollReversed && AXIsProcessTrusted() ? ScrollDirectionService.shared.start() : ScrollDirectionService.shared.stop()
         preferences.trackpadMiddleClick && AXIsProcessTrusted() ? TrackpadTapService.shared.start() : TrackpadTapService.shared.stop()
+        let trusted = AXIsProcessTrusted()
+        preferences.quitGuardEnabled && trusted ? QuitGuardService.shared.start() : QuitGuardService.shared.stop()
+        preferences.lastWindowQuitEnabled && trusted ? LastWindowService.shared.start(preferences.lastWindowQuitApps) : LastWindowService.shared.stop()
+        preferences.frozenAppsEnabled && trusted ? FrozenAppService.shared.start() : FrozenAppService.shared.stop()
+        preferences.breakReminderEnabled ? BreakReminderService.shared.start(minutes: preferences.breakReminderMinutes) : BreakReminderService.shared.stop()
         TitleBarSwipeService.shared.onSwipe = { [weak self] in self?.windowSnappingService.snap($0, direction: $1) }
         preferences.trackpadTitleSwipe && AXIsProcessTrusted() ? TitleBarSwipeService.shared.start() : TitleBarSwipeService.shared.stop()
         preferences.windowArrangementsEnabled ? WindowArrangementService.shared.start() : WindowArrangementService.shared.stop()
@@ -686,6 +701,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences.$clipboardPanelEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$screenshotToolEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$windowArrangementsEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            preferences.$quitGuardEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            preferences.$lastWindowQuitEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            preferences.$frozenAppsEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            preferences.$breakReminderEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            preferences.$lastWindowQuitApps.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            preferences.$breakReminderMinutes.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$trackpadMiddleClick.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$trackpadTitleSwipe.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$mouseScrollReversed.dropFirst().map { _ in () }.eraseToAnyPublisher(),

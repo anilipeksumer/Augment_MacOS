@@ -333,6 +333,16 @@ enum FuncTest {
                 finish()
                 return
             }
+            if CommandLine.arguments.contains("--cleanup") {
+                await testCleanup()
+                finish()
+                return
+            }
+            if CommandLine.arguments.contains("--quitting") {
+                await testQuitting()
+                finish()
+                return
+            }
             if CommandLine.arguments.contains("--gestures") {
                 await testGestures()
                 await testLargeFiles()
@@ -748,7 +758,7 @@ enum FuncTest {
             try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name).png"))
             lines.append("INFO  captured \(name)")
         }
-        for tab in ["general", "windows", "shot"] {
+        for tab in ["general", "windows", "shot", "system"] {
             NotificationCenter.default.post(name: SettingsRootView.selectTabNotification, object: tab)
             try? await Task.sleep(nanoseconds: 700_000_000)
             shoot(window, "new-\(tab)")
@@ -756,6 +766,9 @@ enum FuncTest {
         NotificationCenter.default.post(name: SettingsRootView.selectTabNotification, object: "apps")
         try? await Task.sleep(nanoseconds: 1_500_000_000)
         shoot(window, "new-apps")
+        NotificationCenter.default.post(name: AppRemovalService.showLoginItems, object: nil)
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        shoot(window, "new-login")
         NotificationCenter.default.post(name: AppRemovalService.showNotification, object: URL(fileURLWithPath: "/Applications/Discord.app"))
         try? await Task.sleep(nanoseconds: 4_000_000_000)
         shoot(window, "new-app")
@@ -771,6 +784,19 @@ enum FuncTest {
         list.orderFrontRegardless()
         try? await Task.sleep(nanoseconds: 700_000_000)
         shoot(list, "new-disk-list")
+        list.contentView = NSHostingView(rootView: DiskPage(files: samples, ticked: [samples[1].id], groups: [samples.prefix(2).map(\.id)]))
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        shoot(list, "new-same")
+        list.contentView = NSHostingView(rootView: VStack(spacing: 20) {
+            NoticeView(icon: NSWorkspace.shared.icon(forFile: "/System/Applications/Notes.app"), title: String(format: Localizer.string("frozen.title"), "Notlar"), text: Localizer.string("frozen.text"),
+                       actions: [.init(title: Localizer.string("frozen.wait")) {}, .init(title: Localizer.string("frozen.quit"), isDestructive: true) {}]) {}
+            NoticeView(icon: NoticeView.symbol("figure.walk", .systemGreen), title: Localizer.string("break.title"), text: String(format: Localizer.string("break.text"), 60),
+                       actions: [.init(title: Localizer.string("break.later")) {}, .init(title: Localizer.string("break.ok")) {}]) {}
+            NoticeView(icon: NSWorkspace.shared.icon(forFile: "/System/Applications/Notes.app"), title: String(format: Localizer.string("quit.hold"), "Notlar"), text: nil, actions: []) {}
+            CleaningView().frame(height: 220)
+        }.padding().background(.gray))
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        shoot(list, "new-notices")
         list.close()
         (preferences.windowArrangementsEnabled, preferences.colorPickerEnabled) = (saved.0, saved.1)
         service.setForTesting(saved.2)
@@ -984,6 +1010,10 @@ enum FuncTest {
         ScrollDirectionService.shared.start()
         TrackpadTapService.shared.start()
         TitleBarSwipeService.shared.start()
+        QuitGuardService.shared.start()
+        LastWindowService.shared.start(["com.ipeksumer.augment-dummy"])
+        FrozenAppService.shared.start()
+        BreakReminderService.shared.start(minutes: 60)
         WindowArrangementService.shared.start()
         QuickPanelController.shared.open(below: nil)
         try? await Task.sleep(nanoseconds: 1_500_000_000)
@@ -1931,6 +1961,161 @@ enum FuncTest {
         record("⌘Z after paste moves the file back", back && goneFromDest, "inSource=\(back) goneFromDest=\(goneFromDest)")
         service.stop()
         _ = runScript("tell application \"Finder\" to close front window")
+    }
+
+    // MARK: - Quitting, cleaning, backup
+
+    /// Uses a small app made for this, given as app=<path>.
+    private static func testQuitting() async {
+        guard AXIsProcessTrusted(), let path = CommandLine.arguments.first(where: { $0.hasPrefix("app=") })?.dropFirst(4) else {
+            return fail("Quitting tests", "no Accessibility or no app")
+        }
+        func wait(_ seconds: Double, until done: () -> Bool) async -> Bool {
+            for _ in 0..<Int(seconds * 10) {
+                if done() { return true }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+            }
+            return done()
+        }
+        func open(_ arguments: [String] = []) async -> NSRunningApplication? {
+            let settings = NSWorkspace.OpenConfiguration()
+            settings.arguments = arguments
+            // The one before has to be gone, or it is just brought back.
+            _ = await wait(5) { NSRunningApplication.runningApplications(withBundleIdentifier: "com.ipeksumer.augment-dummy").isEmpty }
+            let app = try? await NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: String(path)), configuration: settings)
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            if app == nil { fail("Opening the test app", "") }
+            return app
+        }
+        func window(_ app: NSRunningApplication) -> AXUIElement? { ArrangementWindows.windows(pid: app.processIdentifier).first }
+
+        // The last window
+        if let app = await open(), let id = app.bundleIdentifier {
+            LastWindowService.shared.start([id])
+            _ = await wait(3.5) { false }
+            if let window = window(app) {
+                AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+                _ = await wait(6) { app.isTerminated }
+                record("A minimized window keeps the app open", !app.isTerminated)
+                AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+                _ = await wait(2.5) { false }
+                var button: AnyObject?
+                AXUIElementCopyAttributeValue(window, kAXCloseButtonAttribute as CFString, &button)
+                if let button = AXElementCoercion.element(button) { AXUIElementPerformAction(button, kAXPressAction as CFString) }
+                let quit = await wait(7) { app.isTerminated }
+                record("Closing the last window quits the app", quit)
+            } else { fail("Closing the last window quits the app", "no window") }
+            LastWindowService.shared.stop()
+            app.terminate()
+        }
+
+        // ⌘Q, only ever while the test app is in front
+        if let app = await open() {
+            func press(_ down: Bool) {
+                let event = CGEvent(keyboardEventSource: nil, virtualKey: 12, keyDown: down)
+                event?.flags = .maskCommand
+                event?.post(tap: .cgSessionEventTap)
+            }
+            QuitGuardService.shared.start()
+            app.activate(options: [.activateIgnoringOtherApps])
+            func isFront() -> Bool { NSWorkspace.shared.frontmostApplication?.processIdentifier == app.processIdentifier }
+            if await wait(3, until: isFront) {
+                press(true)
+                try? await Task.sleep(nanoseconds: 120_000_000)
+                press(false)
+                let quit = await wait(1.5) { app.isTerminated }
+                record("A short ⌘Q doesn't quit", !quit)
+                if isFront() {
+                    press(true)
+                    let held = await wait(2) { app.isTerminated }
+                    press(false)
+                    record("Holding ⌘Q quits", held)
+                } else { fail("Holding ⌘Q quits", "test app lost the front") }
+            } else { fail("Holding ⌘Q quits", "test app not in front") }
+            QuitGuardService.shared.stop()
+            app.terminate()
+        }
+
+        // Frozen
+        if let app = await open(["--freeze"]) {
+            let service = FrozenAppService.shared
+            service.start(every: 1)
+            service.use(app)
+            let found = await wait(12) { service.frozen.contains(app.processIdentifier) }
+            record("A frozen app is noticed", found && service.frozen.count == 1)
+            let recovered = await wait(14) { !service.frozen.contains(app.processIdentifier) }
+            record("The notice goes away when it recovers", recovered && !app.isTerminated)
+            service.stop()
+            app.terminate()
+        }
+
+        // Cleaning mode with a key that does nothing (F13)
+        final class Counter { var value = 0 }
+        let counter = Counter()
+        let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly, eventsOfInterest: 1 << CGEventType.keyDown.rawValue,
+                                    callback: { _, _, event, info in
+                                        if let info { Unmanaged<Counter>.fromOpaque(info).takeUnretainedValue().value += 1 }
+                                        return Unmanaged.passUnretained(event)
+                                    }, userInfo: Unmanaged.passUnretained(counter).toOpaque())
+        if let tap, let source = CFMachPortCreateRunLoopSource(nil, tap, 0) {
+            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+            func key() async {
+                for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: 105, keyDown: down)?.post(tap: .cghidEventTap) }
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            }
+            await key()
+            let before = counter.value
+            let started = CleaningMode.shared.start(seconds: 3)
+            await key()
+            let during = counter.value
+            let ended = await wait(5) { !CleaningMode.shared.isOn }
+            await key()
+            record("Cleaning mode locks the keyboard and ends by itself", before == 1 && started && during == 1 && ended && counter.value == 2, "\(before) \(during) \(counter.value)")
+            CFMachPortInvalidate(tap)
+        }
+    }
+
+    private static func testCleanup() async {
+        let manager = FileManager.default
+        let folder = manager.temporaryDirectory.appendingPathComponent("AugmentSame-\(UUID().uuidString)")
+        let one = Data((0..<300_000).map { UInt8(truncatingIfNeeded: $0 &* 7) })
+        var other = one
+        other[299_999] ^= 1 // same size and beginning
+        for (name, data) in [("a.bin", one), ("b/copy.bin", one), ("other.bin", other), ("project/.git/x", one), ("project/c.bin", one), ("big1.bin", one + one), ("big2.bin", one + one), ("big3.bin", one + one)] {
+            let url = folder.appendingPathComponent(name)
+            try? manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? data.write(to: url)
+        }
+        try? manager.linkItem(at: folder.appendingPathComponent("a.bin"), to: folder.appendingPathComponent("hardlink.bin"))
+        let groups = DuplicateFiles.scan(folder, minimum: 100_000).map { Set($0.map { $0.url.lastPathComponent }) }
+        record("Only true copies are grouped", groups.count == 2 && groups[0] == ["big1.bin", "big2.bin", "big3.bin"] && groups[1].contains("copy.bin") && groups[1].count == 2, "\(groups)")
+        try? manager.removeItem(at: folder)
+
+        let downloads = manager.temporaryDirectory.appendingPathComponent("AugmentOld-\(UUID().uuidString)")
+        try? manager.createDirectory(at: downloads, withIntermediateDirectories: true)
+        for name in ["setup.dmg", "new.pdf", "half.crdownload"] { try? one.write(to: downloads.appendingPathComponent(name)) }
+        let now = OldDownloads.scan(downloads).map(\.url.lastPathComponent)
+        let later = OldDownloads.scan(downloads, now: Date().addingTimeInterval(100 * 86_400)).map(\.url.lastPathComponent).sorted()
+        record("Old downloads and installers are listed", now == ["setup.dmg"] && later == ["new.pdf", "setup.dmg"], "\(now) \(later)")
+        try? manager.removeItem(at: downloads)
+
+        var stored: [String: Any] = [AppGroupKey.dockScrollEnabled: true, AppGroupKey.hoverOpenDelay: 0.9, AppGroupKey.notchQuickNoteText: "private", AppGroupKey.clipboardIgnoredApps: ["a.b"]]
+        let file = try? SettingsBackup.make(version: "1", read: { stored[$0] })
+        let back = file.flatMap(SettingsBackup.read) ?? [:]
+        record("Settings survive a backup, private ones stay out", back[AppGroupKey.dockScrollEnabled] as? Bool == true && back[AppGroupKey.hoverOpenDelay] as? Double == 0.9
+            && back[AppGroupKey.clipboardIgnoredApps] as? [String] == ["a.b"] && !String(decoding: file ?? Data(), as: UTF8.self).contains("private")
+            && back.count == PreferenceDefaults.registrationValues.count - SettingsBackup.excluded.count, "\(back.count)")
+        stored = [:]
+        let odd = try? PropertyListSerialization.data(fromPropertyList: ["app": "Augment", "settings": [AppGroupKey.dockScrollEnabled: "yes", AppGroupKey.hoverOpenDelay: true, "other": 1]] as [String: Any], format: .xml, options: 0)
+        record("Wrong values in a backup are ignored", odd.flatMap(SettingsBackup.read)?.isEmpty == true && SettingsBackup.read(Data("no".utf8)) == nil)
+
+        let start = Date()
+        async let same = Task.detached { DuplicateFiles.scan(manager.homeDirectoryForCurrentUser).count }.value
+        async let old = Task.detached { OldDownloads.scan(manager.urls(for: .downloadsDirectory, in: .userDomainMask)[0]).count }.value
+        let items = await Task.detached { LoginItems.background() }.value
+        record("What starts at login is listed", !items.isEmpty, "\(items.filter(\.isOwn).count) own, \(items.count) in all, \(items.filter { !$0.isOn }.count) off")
+        let counts = await (same, old)
+        lines.append("INFO  \(counts.0) groups of copies, \(counts.1) old downloads in \(String(format: "%.1f", Date().timeIntervalSince(start))) s")
     }
 
     // MARK: - Trackpad and large files

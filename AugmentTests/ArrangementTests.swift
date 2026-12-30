@@ -115,4 +115,76 @@ final class ArrangementTests: XCTestCase {
         XCTAssertEqual(swipe(1, 1), [], "too short")
         XCTAssertEqual(swipe(8, 8), [], "diagonal")
     }
+
+    func testQuitGuard() {
+        var state = QuitGuard()
+        func q(_ down: Bool, _ flags: CGEventFlags = .maskCommand, isRepeat: Bool = false) -> QuitGuard.Step {
+            state.key(down: down, isRepeat: isRepeat, isQ: true, isTab: false, flags: flags)
+        }
+        XCTAssertEqual(q(true), .began)
+        XCTAssertEqual(q(true, isRepeat: true), .swallow)
+        XCTAssertEqual(q(false), .ended)
+        XCTAssertEqual(q(false), .pass)
+        XCTAssertEqual(q(true, [.maskCommand, .maskShift]), .pass, "log out")
+        XCTAssertEqual(q(true, []), .pass, "typing")
+        XCTAssertEqual(q(true), .began)
+        XCTAssertTrue(state.modifiersChanged([]))
+        XCTAssertFalse(state.isHolding)
+        // Q in the ⌘Tab switcher belongs to the app picked there.
+        XCTAssertEqual(state.key(down: true, isRepeat: false, isQ: false, isTab: true, flags: .maskCommand), .pass)
+        XCTAssertEqual(q(true), .pass)
+        XCTAssertFalse(state.modifiersChanged([]))
+        XCTAssertEqual(q(true), .began)
+    }
+
+    func testBreakClock() {
+        var clock = BreakClock()
+        func work(_ minutes: Int, busy: Bool = false) -> Bool {
+            var isDue = false
+            for _ in 0..<minutes * 2 where clock.add(30, idle: 1, isBusy: busy, every: 3600) { isDue = true }
+            return isDue
+        }
+        XCTAssertFalse(work(59))
+        XCTAssertFalse(work(20, busy: true), "on a call")
+        XCTAssertTrue(work(1), "after the call")
+        clock.restart()
+        XCTAssertFalse(work(50))
+        XCTAssertFalse(clock.add(30, idle: 400, isBusy: false, every: 3600), "was away")
+        XCTAssertFalse(work(50))
+        XCTAssertFalse(clock.add(4000, idle: 1, isBusy: false, every: 3600), "the Mac slept")
+        XCTAssertEqual(clock.worked, 0)
+        clock.snooze(600, every: 3600)
+        XCTAssertFalse(work(9))
+        XCTAssertTrue(work(1))
+    }
+
+    func testFreezeCount() {
+        var count = FreezeCount()
+        XCTAssertFalse(count.add(1, answered: false))
+        XCTAssertFalse(count.add(1, answered: false))
+        XCTAssertFalse(count.add(1, answered: true))
+        XCTAssertFalse(count.add(1, answered: false))
+        XCTAssertFalse(count.add(1, answered: false))
+        XCTAssertTrue(count.add(1, answered: false))
+        XCTAssertFalse(count.add(1, answered: false), "only once")
+        XCTAssertTrue(count.isFrozen(1))
+        XCTAssertFalse(count.isFrozen(2))
+    }
+
+    func testBackgroundItems() {
+        let file = URL(fileURLWithPath: "/x/a.plist")
+        let off = LoginItems.parseOff("disabled services = {\n \"a.b\" => disabled\n \"c.d\" => enabled\n \"e.f\" => true\n}\n")
+        XCTAssertEqual(off, ["a.b", "e.f"])
+        let app = LoginItems.item(file, info: ["Label": "c.d", "ProgramArguments": ["/Applications/My App.app/Contents/MacOS/agent", "-x"]], isOwn: true, off: off) { _ in true }
+        XCTAssertEqual(app?.name, "My App")
+        XCTAssertEqual(app?.app, "/Applications/My App.app")
+        XCTAssertEqual(app?.isOn, true)
+        XCTAssertEqual(app?.isLeftover, false)
+        let gone = LoginItems.item(file, info: ["Label": "a.b", "Program": "/usr/local/bin/tool"], isOwn: false, off: off) { _ in false }
+        XCTAssertEqual(gone?.name, "tool")
+        XCTAssertEqual(gone?.isOn, false)
+        XCTAssertEqual(gone?.isLeftover, true)
+        XCTAssertEqual(LoginItems.item(file, info: ["Label": "z", "ProgramArguments": ["/bin/sh", "-c", "x"]], isOwn: true, off: []) { _ in true }?.name, "z")
+        XCTAssertNil(LoginItems.item(file, info: [:], isOwn: true, off: []) { _ in true })
+    }
 }

@@ -908,7 +908,7 @@ extension SharedPreferences {
     /// The main switches that are on, for the overview.
     var activeFeatureCount: Int {
         [windowPreviewsEnabled, dockClickBehaviorEnabled, dockScrollEnabled, dockLockEnabled, windowSwitcherEnabled,
-         windowSnappingEnabled, snapLayoutsEnabled, showDesktopEnabled, windowArrangementsEnabled, mouseScrollReversed, trackpadMiddleClick, trackpadTitleSwipe, colorPickerEnabled, deviceBatteriesEnabled, fileCutPasteEnabled, finderPasteImageEnabled,
+         windowSnappingEnabled, snapLayoutsEnabled, showDesktopEnabled, windowArrangementsEnabled, mouseScrollReversed, trackpadMiddleClick, trackpadTitleSwipe, quitGuardEnabled, lastWindowQuitEnabled, frozenAppsEnabled, breakReminderEnabled, colorPickerEnabled, deviceBatteriesEnabled, fileCutPasteEnabled, finderPasteImageEnabled,
          finderEnterBehavior != .system, finderF2Enabled, finderBackspaceEnabled, finderBlankDoubleClickEnabled,
          finderMiddleClickEnabled, finderNewFileMenuEnabled, finderExtraMenuEnabled, folderQuickLookEnabled, notchEnabled,
          meetingsEnabled, clipboardPanelEnabled || clipboardHistoryEnabled, screenshotToolEnabled, screenshotShelfEnabled,

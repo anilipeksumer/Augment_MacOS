@@ -97,13 +97,24 @@ Click Augment in the menu bar:
 - A real **Cut ⌘X / Paste ⌘V** for files, with **⌘Z** to put them back.
 - Press Space on a **folder** to preview what's inside.
 
-## Finding large files
+## Freeing up space
 
-**Settings → Large Files** lists files over 50 MB in your home folder or any folder you choose, biggest first. Tick what you don't need to move it to the Trash. Hidden files, the Library folder and photo or music libraries are left out, and iCloud files are marked because deleting them affects your other devices.
+**Settings → Storage** finds three things in your home folder or any folder you choose:
 
-## Uninstalling apps
+- **Large files** over 50 MB, biggest first.
+- **Old downloads**: installers, and anything you haven't used for 90 days.
+- **Duplicates** with exactly the same content. One of each always stays.
 
-Drop an app on **Settings → Uninstall Apps** (or on the notch), or pick it from the list. Augment shows the files the app left in your Library, and moves what you tick to the Trash along with it. Files that only might belong to the app start unticked, and nothing is deleted for good.
+What you tick goes to the Trash. Hidden files, the Library folder and photo or music libraries are left out, and iCloud files are marked because deleting them affects your other devices.
+
+## Apps
+
+Drop an app on **Settings → Apps** (or on the notch), or pick it from the list. Augment shows the files the app left in your Library, and moves what you tick to the Trash along with it. Files that only might belong to the app start unticked, and nothing is deleted for good.
+
+- See what **starts at login** in the background, and turn your own items off and on.
+- **Hold ⌘Q to quit**, so an accidental press does nothing.
+- Let chosen apps **quit with their last window**.
+- Get a notice when an app **stops responding**, with a button to force it to quit.
 
 ## Displays, sound & staying awake
 
@@ -113,6 +124,8 @@ Drop an app on **Settings → Uninstall Apps** (or on the notch), or pick it fro
 - **Swipe a title bar** with two fingers to place the window: left or right half, up to fill, down to put it back.
 - **Day and night brightness** that fades on schedule.
 - **Keep Awake** like Amphetamine: for a while, while certain apps are open, on power, or until a download finishes — even with the lid closed on power.
+- **Break reminder** that waits while you're on a call.
+- **Cleaning mode** locks the keyboard and blacks out the screens for a minute.
 - **Pause music when headphones are removed**, even while the mixer is in use.
 - **Clipboard history** with search, pins and image thumbnails — ⇧⌘V. New screenshots saved by macOS join the history too, and remain available after the original file is deleted. Copies that password managers mark as private are never saved, and you can exclude whole apps.
 
@@ -130,7 +143,8 @@ Drop an app on **Settings → Uninstall Apps** (or on the notch), or pick it fro
 | Windows | ⌥Tab switcher with close / minimize / hide, ⌘-arrow snapping with size cycling, quarters & thirds, move between displays, layout picker, saved arrangements |
 | Finder | Enter modes, Backspace / empty-space double-click to go up, middle-click new tabs, F2 rename, paste images as PNG, file templates, Copy Path, Open in Terminal, Cut & Paste with undo, folder Quick Look |
 | Screenshots | Freeze or live selection, window pick, pen / highlighter / arrow / rectangle / blur, text recognition, copy or save, color picker |
-| Apps & storage | Uninstall with leftover files, by drag and drop or from a list; large file finder |
+| Apps & storage | Uninstall with leftover files, by drag and drop or from a list; login item list; hold ⌘Q; quit with last window; frozen app notice; large files, old downloads and duplicates |
+| Settings | Back up to a file and restore |
 | Clipboard | Text, files, images and screenshots; search, pins, ⌘1–⌘9; skips private copies and excluded apps |
 
 </details>

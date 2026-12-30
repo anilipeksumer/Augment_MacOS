@@ -411,6 +411,24 @@ public final class SharedPreferences: ObservableObject {
     @Published public var windowArrangements: String {
         didSet { write(windowArrangements, AppGroupKey.windowArrangements) }
     }
+    @Published public var quitGuardEnabled: Bool {
+        didSet { write(quitGuardEnabled, AppGroupKey.quitGuardEnabled) }
+    }
+    @Published public var lastWindowQuitEnabled: Bool {
+        didSet { write(lastWindowQuitEnabled, AppGroupKey.lastWindowQuitEnabled) }
+    }
+    @Published public var frozenAppsEnabled: Bool {
+        didSet { write(frozenAppsEnabled, AppGroupKey.frozenAppsEnabled) }
+    }
+    @Published public var breakReminderEnabled: Bool {
+        didSet { write(breakReminderEnabled, AppGroupKey.breakReminderEnabled) }
+    }
+    @Published public var lastWindowQuitApps: [String] {
+        didSet { write(lastWindowQuitApps, AppGroupKey.lastWindowQuitApps) }
+    }
+    @Published public var breakReminderMinutes: Double {
+        didSet { write(breakReminderMinutes, AppGroupKey.breakReminderMinutes) }
+    }
     @Published public var trackpadMiddleClick: Bool {
         didSet { write(trackpadMiddleClick, AppGroupKey.trackpadMiddleClick) }
     }
@@ -586,6 +604,12 @@ public final class SharedPreferences: ObservableObject {
         self.screenshotToolEnabled = Self.loadBool(AppGroupKey.screenshotToolEnabled, reg)
         self.windowArrangementsEnabled = Self.loadBool(AppGroupKey.windowArrangementsEnabled, reg)
         self.windowArrangements = Self.loadString(AppGroupKey.windowArrangements, reg) ?? ""
+        self.quitGuardEnabled = Self.loadBool(AppGroupKey.quitGuardEnabled, reg)
+        self.lastWindowQuitEnabled = Self.loadBool(AppGroupKey.lastWindowQuitEnabled, reg)
+        self.frozenAppsEnabled = Self.loadBool(AppGroupKey.frozenAppsEnabled, reg)
+        self.breakReminderEnabled = Self.loadBool(AppGroupKey.breakReminderEnabled, reg)
+        self.lastWindowQuitApps = Self.loadStringArray(AppGroupKey.lastWindowQuitApps, reg)
+        self.breakReminderMinutes = Self.loadDouble(AppGroupKey.breakReminderMinutes, reg)
         self.trackpadMiddleClick = Self.loadBool(AppGroupKey.trackpadMiddleClick, reg)
         self.trackpadTitleSwipe = Self.loadBool(AppGroupKey.trackpadTitleSwipe, reg)
         self.mouseScrollReversed = Self.loadBool(AppGroupKey.mouseScrollReversed, reg)

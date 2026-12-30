@@ -1,7 +1,12 @@
 import SwiftUI
 
-/// The biggest files in a folder, to look at and move to the Trash.
+/// What takes up room for nothing: big files, old downloads and copies.
 struct DiskPage: View {
+    enum Mode: String, CaseIterable { case big, old, same }
+
+    @State private var mode = Mode.big
+    /// Files with the same content belong together; empty in the other modes.
+    @State private var groups: [[String]] = []
     @State private var folder = FileManager.default.homeDirectoryForCurrentUser
     @State private var files: [LargeFile]?
     @State private var ticked: Set<String> = []
@@ -13,7 +18,9 @@ struct DiskPage: View {
     private let tint = SettingsTab.disk.tintColor
 
     /// `files` and `ticked` are only given to draw the page in tests.
-    init(files: [LargeFile]? = nil, ticked: Set<String> = []) {
+    init(files: [LargeFile]? = nil, ticked: Set<String> = [], groups: [[String]] = []) {
+        _groups = State(initialValue: groups)
+        _mode = State(initialValue: groups.isEmpty ? .big : .same)
         _files = State(initialValue: files)
         _ticked = State(initialValue: ticked)
     }
@@ -21,6 +28,11 @@ struct DiskPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             SettingsPageHeader(tab: .disk) { EmptyView() }
+            Picker("", selection: Binding(get: { mode }, set: change)) {
+                ForEach(Mode.allCases, id: \.self) { Text(Localizer.string("disk.\($0.rawValue)")).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
             summary
             if let message { Text(message).font(.callout).fixedSize(horizontal: false, vertical: true) }
             if scan != nil {
@@ -32,15 +44,15 @@ struct DiskPage: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if let files {
                 if files.isEmpty {
-                    Text(Localizer.string("disk.none")).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    Text(Localizer.string("disk.\(mode.rawValue).none")).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     list(files)
                     bottom(files)
                 }
             } else {
                 VStack(spacing: 6) {
-                    Image(systemName: "doc.text.magnifyingglass").font(.system(size: 34)).foregroundStyle(tint)
-                    Text(Localizer.string("disk.intro")).multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 420)
+                    Image(systemName: mode == .big ? "doc.text.magnifyingglass" : mode == .old ? "arrow.down.circle" : "doc.on.doc").font(.system(size: 34)).foregroundStyle(tint)
+                    Text(Localizer.string("disk.\(mode.rawValue).intro")).multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 420)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -86,11 +98,14 @@ struct DiskPage: View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 ForEach(files) { file in
+                    if groups.contains(where: { $0.first == file.id }), file.id != files.first?.id { Divider().padding(.vertical, 6) }
                     HStack(spacing: 10) {
-                        Toggle("", isOn: Binding(get: { ticked.contains(file.id) }, set: { if $0 { ticked.insert(file.id) } else { ticked.remove(file.id) } }))
+                        Toggle("", isOn: Binding(get: { ticked.contains(file.id) }, set: { tick(file.id, $0) }))
                             .labelsHidden()
                             .toggleStyle(.checkbox)
                             .accessibilityLabel(file.url.lastPathComponent)
+                            .disabled(isLastCopy(file.id))
+                            .help(isLastCopy(file.id) ? Localizer.string("disk.last") : "")
                         Image(nsImage: NSWorkspace.shared.icon(forFile: file.url.path)).resizable().frame(width: 26, height: 26)
                         VStack(alignment: .leading, spacing: 1) {
                             HStack(spacing: 5) {
@@ -126,12 +141,36 @@ struct DiskPage: View {
         return HStack(spacing: 10) {
             Caption(chosen.contains(where: \.isInCloud) ? "disk.cloud" : "disk.footer")
             Spacer(minLength: 8)
+            if mode == .same {
+                Button(Localizer.string("disk.tick_copies")) { ticked = Set(groups.flatMap { $0.dropFirst() }) }
+            }
             if !chosen.isEmpty { Text(text(chosen.reduce(0) { $0 + $1.size })).monospacedDigit().fontWeight(.semibold) }
             Button(Localizer.string("apps.remove"), role: .destructive) { trash(chosen) }
                 .buttonStyle(.borderedProminent)
                 .tint(.red)
                 .disabled(chosen.isEmpty)
         }
+    }
+
+    private func change(_ new: Mode) {
+        stop()
+        mode = new
+        files = nil
+        groups = []
+        ticked = []
+        message = nil
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        folder = new == .old ? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? home : home
+    }
+
+    private func tick(_ id: String, _ isOn: Bool) {
+        if !isOn { ticked.remove(id) } else if !isLastCopy(id) { ticked.insert(id) }
+    }
+
+    /// One of each group always stays.
+    private func isLastCopy(_ id: String) -> Bool {
+        guard !ticked.contains(id), let group = groups.first(where: { $0.contains(id) }) else { return false }
+        return group.allSatisfy { $0 == id || ticked.contains($0) }
     }
 
     private func text(_ bytes: Int64) -> String { ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file) }
@@ -144,22 +183,31 @@ struct DiskPage: View {
         guard panel.runModal() == .OK, let url = panel.url else { return }
         folder = url
         files = nil
+        groups = []
+        ticked = []
         message = nil
     }
 
     private func start() {
         files = nil
+        groups = []
         ticked = []
         message = nil
         scanned = 0
-        let folder = folder
+        let folder = folder, mode = mode
         scan = Task {
             let work = Task.detached(priority: .userInitiated) {
-                LargeFiles.scan(folder) { count in Task { @MainActor in scanned = count } }
+                let report: (Int) -> Void = { count in Task { @MainActor in scanned = count } }
+                switch mode {
+                case .big: return LargeFiles.scan(folder, progress: report).map { [$0] }
+                case .old: return OldDownloads.scan(folder).map { [$0] }
+                case .same: return DuplicateFiles.scan(folder, progress: report)
+                }
             }
             let found = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
             guard !Task.isCancelled else { return }
-            files = found
+            files = found.flatMap { $0 }
+            groups = mode == .same ? found.map { $0.map(\.id) } : []
             scan = nil
         }
     }
@@ -170,13 +218,33 @@ struct DiskPage: View {
     }
 
     private func trash(_ chosen: [LargeFile]) {
+        // A copy may only go while another one is still there, unchanged.
+        let chosen = chosen.filter { file in
+            guard let group = groups.first(where: { $0.contains(file.id) }) else { return groups.isEmpty }
+            return files?.contains { other in
+                group.contains(other.id) && !ticked.contains(other.id) && Self.isUnchanged(other)
+            } == true && Self.isUnchanged(file)
+        }
         let failed = chosen.filter { (try? FileManager.default.trashItem(at: $0.url, resultingItemURL: nil)) == nil }
         let gone = Set(chosen.map(\.id)).subtracting(failed.map(\.id))
         files?.removeAll { gone.contains($0.id) }
+        // A file without a copy left isn't a duplicate any more.
+        if !groups.isEmpty {
+            groups = groups.map { $0.filter { !gone.contains($0) } }.filter { $0.count > 1 }
+            let left = Set(groups.joined())
+            files?.removeAll { !left.contains($0.id) }
+        }
         ticked = []
-        message = failed.isEmpty ? Localizer.string("disk.done")
+        message = chosen.isEmpty ? Localizer.string("disk.changed") : failed.isEmpty ? Localizer.string("disk.done")
             : Localizer.string("disk.failed") + " " + failed.map(\.url.lastPathComponent).joined(separator: ", ")
         readSpace()
+    }
+
+    private static func isUnchanged(_ file: LargeFile) -> Bool {
+        var url = file.url
+        url.removeAllCachedResourceValues()
+        guard let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]) else { return false }
+        return values.fileSize.map(Int64.init) == file.size && values.contentModificationDate == file.modified
     }
 
     private func readSpace() {

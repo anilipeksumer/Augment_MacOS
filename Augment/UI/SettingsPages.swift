@@ -101,6 +101,16 @@ struct WindowsPage: View {
                         .foregroundStyle(.orange)
                 }
             }
+            Section {
+                FeatureToggle("set.quit_hold", isOn: $preferences.quitGuardEnabled, needs: AppGroupKey.quitGuardEnabled)
+                FeatureToggle("set.last_window", isOn: $preferences.lastWindowQuitEnabled, needs: AppGroupKey.lastWindowQuitEnabled)
+                if preferences.lastWindowQuitEnabled {
+                    AppListEditor(title: "set.last_window.apps", bundleIDs: $preferences.lastWindowQuitApps)
+                }
+                FeatureToggle("set.frozen", isOn: $preferences.frozenAppsEnabled, needs: AppGroupKey.frozenAppsEnabled)
+            } header: {
+                Text(Localizer.string("set.quitting"))
+            }
         }
     }
 }
@@ -450,6 +460,26 @@ struct SystemPage: View {
                 }
             } header: {
                 Text(Localizer.string("set.sleep"))
+            }
+
+            Section {
+                FeatureToggle("set.break", isOn: $preferences.breakReminderEnabled)
+                if preferences.breakReminderEnabled {
+                    Picker(Localizer.string("break.every"), selection: $preferences.breakReminderMinutes) {
+                        ForEach(BreakReminderService.choices, id: \.self) { Text(String(format: Localizer.string("break.minutes"), Int($0))).tag($0) }
+                    }
+                }
+                HStack(spacing: 10) {
+                    FeatureIcon.view("set.clean")
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Localizer.string("set.clean"))
+                        Caption("set.clean.d")
+                    }
+                    Spacer(minLength: 12)
+                    Button(Localizer.string("clean.start")) {
+                        if !CleaningMode.shared.start() { FeaturePermission.accessibility.request() }
+                    }
+                }
             }
         }
         .onAppear { displays.refresh(); controls.refreshAudio() }

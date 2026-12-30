@@ -5,6 +5,7 @@ import Security
 enum AppRemovalService {
     /// Posted with an app's URL to show it on the Apps page.
     static let showNotification = Notification.Name("augment.apps.show")
+    static let showLoginItems = Notification.Name("augment.apps.login")
     /// For a page that opens after the notification was posted.
     @MainActor static var pending: URL?
 

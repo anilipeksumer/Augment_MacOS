@@ -228,7 +228,7 @@ enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
         case .clipboard: return "list.clipboard.fill"
         case .shot: return "camera.viewfinder"
         case .system: return "speaker.wave.2.fill"
-        case .apps: return "trash.fill"
+        case .apps: return "square.grid.2x2.fill"
         case .disk: return "internaldrive.fill"
         }
     }

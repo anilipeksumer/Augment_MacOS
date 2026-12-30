@@ -405,6 +405,24 @@ public final class SharedPreferences: ObservableObject {
     @Published public var screenshotToolEnabled: Bool {
         didSet { write(screenshotToolEnabled, AppGroupKey.screenshotToolEnabled) }
     }
+    @Published public var windowArrangementsEnabled: Bool {
+        didSet { write(windowArrangementsEnabled, AppGroupKey.windowArrangementsEnabled) }
+    }
+    @Published public var windowArrangements: String {
+        didSet { write(windowArrangements, AppGroupKey.windowArrangements) }
+    }
+    @Published public var mouseScrollReversed: Bool {
+        didSet { write(mouseScrollReversed, AppGroupKey.mouseScrollReversed) }
+    }
+    @Published public var colorPickerEnabled: Bool {
+        didSet { write(colorPickerEnabled, AppGroupKey.colorPickerEnabled) }
+    }
+    @Published public var deviceBatteriesEnabled: Bool {
+        didSet { write(deviceBatteriesEnabled, AppGroupKey.deviceBatteriesEnabled) }
+    }
+    @Published public var colorCodeFormat: String {
+        didSet { write(colorCodeFormat, AppGroupKey.colorCodeFormat) }
+    }
     @Published public var screenshotFreezeEnabled: Bool {
         didSet { write(screenshotFreezeEnabled, AppGroupKey.screenshotFreezeEnabled) }
     }
@@ -552,6 +570,12 @@ public final class SharedPreferences: ObservableObject {
         self.clipboardPanelEnabled = Self.loadBool(AppGroupKey.clipboardPanelEnabled, reg)
         self.meetingsEnabled = Self.loadBool(AppGroupKey.meetingsEnabled, reg)
         self.screenshotToolEnabled = Self.loadBool(AppGroupKey.screenshotToolEnabled, reg)
+        self.windowArrangementsEnabled = Self.loadBool(AppGroupKey.windowArrangementsEnabled, reg)
+        self.windowArrangements = Self.loadString(AppGroupKey.windowArrangements, reg) ?? ""
+        self.mouseScrollReversed = Self.loadBool(AppGroupKey.mouseScrollReversed, reg)
+        self.colorPickerEnabled = Self.loadBool(AppGroupKey.colorPickerEnabled, reg)
+        self.deviceBatteriesEnabled = Self.loadBool(AppGroupKey.deviceBatteriesEnabled, reg)
+        self.colorCodeFormat = Self.loadString(AppGroupKey.colorCodeFormat, reg) ?? "hex"
         self.screenshotFreezeEnabled = Self.loadBool(AppGroupKey.screenshotFreezeEnabled, reg)
         self.notchGlassEnabled = Self.loadBool(AppGroupKey.notchGlassEnabled, reg)
         self.screenshotShelfEnabled = Self.loadBool(AppGroupKey.screenshotShelfEnabled, reg)

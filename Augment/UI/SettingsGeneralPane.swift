@@ -26,6 +26,12 @@ struct GeneralPage: View {
             }
 
             Section {
+                FeatureToggle("set.scroll", isOn: $preferences.mouseScrollReversed, needs: AppGroupKey.mouseScrollReversed)
+            } header: {
+                Text(Localizer.string("set.mouse"))
+            }
+
+            Section {
                 Toggle(Localizer.string("update.check"), isOn: $updates.checksAutomatically)
                 if updates.checksAutomatically {
                     Toggle(Localizer.string("update.install"), isOn: $updates.installsAutomatically)
@@ -50,6 +56,7 @@ struct GeneralPage: View {
 
             Section {
                 Toggle(Localizer.string("stats.title"), isOn: $preferences.quickPanelStats)
+                FeatureToggle("set.devices", isOn: $preferences.deviceBatteriesEnabled)
                 Toggle(Localizer.string("quick.displays"), isOn: $preferences.quickPanelDisplays)
                 Toggle(Localizer.string("quick.sound"), isOn: $preferences.quickPanelSound)
                 Toggle(Localizer.string("quick.microphone"), isOn: $preferences.quickPanelMic)

@@ -12,6 +12,8 @@ struct PowerBadge: Equatable {
     enum Kind { case connected, disconnected, low }
     let kind: Kind
     let level: Int
+    /// Which accessory it is about; the Mac itself when nil.
+    var device: String?
 
     /// What a change deserves, if anything.
     static func forChange(from old: BatteryInfo?, to new: BatteryInfo?) -> PowerBadge? {

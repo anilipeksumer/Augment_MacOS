@@ -333,6 +333,13 @@ enum FuncTest {
                 finish()
                 return
             }
+            if CommandLine.arguments.contains("--arrange") {
+                await testArrangements()
+                await testScrollDirection()
+                testAccessories()
+                finish()
+                return
+            }
             if CommandLine.arguments.contains("--menubar") {
                 await inspectMenuBar()
                 finish()
@@ -681,6 +688,7 @@ enum FuncTest {
             }
         }
         SettingsPreview.expandsOptions = false
+        await captureNewRows(window, to: dir)
         controller.close()
 
         for page in [0, 2] {
@@ -706,6 +714,56 @@ enum FuncTest {
             lines.append("INFO  captured about")
         }
         about.orderOut(nil)
+    }
+
+    /// Tall pages with the optional features on, and their demo scenes.
+    private static func captureNewRows(_ window: NSWindow, to dir: URL) async {
+        let preferences = SharedPreferences.shared, service = WindowArrangementService.shared
+        let saved = (preferences.windowArrangementsEnabled, preferences.colorPickerEnabled, service.arrangements)
+        preferences.windowArrangementsEnabled = true
+        preferences.colorPickerEnabled = true
+        func sample(_ name: String, _ apps: [String], _ automatic: Bool) -> WindowArrangement {
+            var item = WindowArrangement(name: name, windows: apps.map {
+                SavedWindow(bundleID: $0, title: "", display: "x", unit: CGRect(x: 0, y: 0, width: 0.5, height: 1))
+            }, displays: ["x"])
+            item.isAutomatic = automatic
+            return item
+        }
+        service.setForTesting([sample("İş", ["com.apple.Safari", "com.apple.mail", "com.apple.Notes"], true),
+                               sample("Toplantı", ["com.apple.iCal", "com.apple.Notes"], false)])
+        window.setContentSize(CGSize(width: 860, height: 1300))
+        func shoot(_ window: NSWindow, _ name: String) {
+            guard let image = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(window.windowNumber), [.boundsIgnoreFraming, .bestResolution]) else { return }
+            try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name).png"))
+            lines.append("INFO  captured \(name)")
+        }
+        for tab in ["general", "windows", "shot"] {
+            NotificationCenter.default.post(name: SettingsRootView.selectTabNotification, object: tab)
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            shoot(window, "new-\(tab)")
+        }
+        (preferences.windowArrangementsEnabled, preferences.colorPickerEnabled) = (saved.0, saved.1)
+        service.setForTesting(saved.2)
+
+        let steps: [Double] = [0.1, 0.4, 0.6, 0.9]
+        let scenes = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 1140, height: 850), styleMask: [.borderless], backing: .buffered, defer: false)
+        scenes.isReleasedWhenClosed = false
+        scenes.contentView = NSHostingView(rootView: VStack(spacing: 8) {
+            ForEach(steps, id: \.self) { t in
+                HStack(spacing: 8) {
+                    ForEach([DemoScene.arrange, .color], id: \.self) { scene in
+                        DemoCanvas(scene: scene, t: t).frame(width: DemoStage.canvas.width, height: DemoStage.canvas.height).background(.indigo).clipped()
+                    }
+                }
+            }
+            HStack {
+                ColorCopiedView(color: Color(red: 0.2, green: 0.4, blue: 0.8), code: "#3366CC")
+            }.frame(height: 60)
+        })
+        scenes.orderFrontRegardless()
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        shoot(scenes, "new-scenes")
+        scenes.close()
     }
 
     // MARK: - Notch hover (real panel, real cursor, user's saved widgets)
@@ -892,6 +950,9 @@ enum FuncTest {
                "cpu=\(own.cpu) memory=\(own.memory / 1_048_576) MB watts=\(own.watts.map { "\($0)" } ?? "none")")
         let notch = NotchService()
         notch.start(preferences: .shared)
+        AccessoryBatteryService.shared.start()
+        ScrollDirectionService.shared.start()
+        WindowArrangementService.shared.start()
         QuickPanelController.shared.open(below: nil)
         try? await Task.sleep(nanoseconds: 1_500_000_000)
         let open = await load(over: 6)
@@ -1210,7 +1271,9 @@ enum FuncTest {
         task.standardOutput = pipe
         try? task.run(); task.waitUntilExit()
         let out = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
-        return out.contains("Augment: keep awake")
+        // Only this process; the installed app may be keeping the Mac awake too.
+        let own = "pid \(ProcessInfo.processInfo.processIdentifier)("
+        return out.split(separator: "\n").contains { $0.contains(own) && $0.contains("Augment: keep awake") }
     }
 
     /// A neutral gradient window used behind recordings.
@@ -1371,7 +1434,8 @@ enum FuncTest {
     /// Renders the open notch into PNGs without touching the cursor or
     /// showing anything on screen — safe to run while the user works.
     private static func renderPowerBadges(on screen: NSScreen, to dir: URL) async {
-        for (name, badge) in [("connected", PowerBadge(kind: .connected, level: 64)), ("low", PowerBadge(kind: .low, level: 10))] {
+        for (name, badge) in [("connected", PowerBadge(kind: .connected, level: 64)), ("low", PowerBadge(kind: .low, level: 10)),
+                              ("mouse", PowerBadge(kind: .low, level: 20, device: "computermouse.fill"))] {
             let vm = NotchViewModel()
             vm.powerBadge = badge
             let host = NSHostingView(rootView: NotchContentView(viewModel: vm, notchRect: screen.notchRect, hasNotch: screen.hasNotch))
@@ -1398,6 +1462,7 @@ enum FuncTest {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         SystemControlsService.shared.refresh()
         await renderPowerBadges(on: screen, to: dir)
+        AccessoryBatteryService.shared.start()
         for (name, tab, playing) in [("notch-render-files", NotchLowerTab.files, true),
                                      ("notch-render-note", NotchLowerTab.note, false),
                                      ("notch-render-clipboard", NotchLowerTab.clipboard, true)] {
@@ -1827,6 +1892,123 @@ enum FuncTest {
         record("⌘Z after paste moves the file back", back && goneFromDest, "inSource=\(back) goneFromDest=\(goneFromDest)")
         service.stop()
         _ = runScript("tell application \"Finder\" to close front window")
+    }
+
+    // MARK: - Arrangements, scrolling, accessories
+
+    /// Uses Dictionary, which few people keep open; leaves an open one alone.
+    private static func testArrangements() async {
+        let bundleID = "com.apple.Dictionary"
+        func running() -> NSRunningApplication? { NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first }
+        guard AXIsProcessTrusted() else { return fail("Window arrangements", "no Accessibility permission") }
+        guard running() == nil, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
+            return fail("Window arrangements", "Dictionary is already open")
+        }
+        func window() async -> AXUIElement? {
+            for _ in 0..<30 {
+                if let pid = running()?.processIdentifier, let first = ArrangementWindows.windows(pid: pid).first { return first }
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            }
+            return nil
+        }
+        func quit() async {
+            running()?.terminate()
+            for _ in 0..<30 where running() != nil { try? await Task.sleep(nanoseconds: 200_000_000) }
+        }
+        func near(_ a: CGRect?, _ b: CGRect) -> Bool {
+            guard let a else { return false }
+            return abs(a.minX - b.minX) < 4 && abs(a.minY - b.minY) < 4 && abs(a.width - b.width) < 4 && abs(a.height - b.height) < 4
+        }
+        let preferences = SharedPreferences.shared, saved = preferences.windowArrangements
+        let service = WindowArrangementService.shared
+        let front = NSWorkspace.shared.frontmostApplication
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = false
+        _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: configuration)
+        guard let first = await window(), let pid = running()?.processIdentifier else {
+            await quit()
+            return fail("Window arrangements", "Dictionary showed no window")
+        }
+        try? await Task.sleep(nanoseconds: 800_000_000)
+        let display = WindowArrangementService.displays()[0]
+        func put(_ unit: CGRect) {
+            _ = ArrangementWindows.place([SavedWindow(bundleID: bundleID, title: "", display: display.id, unit: unit)], pid: pid,
+                                         displays: WindowArrangementService.displays())
+        }
+        put(CGRect(x: 0.5, y: 0.1, width: 0.45, height: 0.7))
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        let wanted = ArrangementWindows.frame(first) ?? .zero
+        let known = Set(service.arrangements.map(\.id))
+        service.saveCurrent()
+        for _ in 0..<40 where service.arrangements.count == known.count { try? await Task.sleep(nanoseconds: 100_000_000) }
+        guard let made = service.arrangements.first(where: { !known.contains($0.id) }) else {
+            await quit()
+            return fail("Saving the current windows", "nothing was saved")
+        }
+        record("Saving the current windows", made.windows.contains { $0.bundleID == bundleID } && !made.bundleIDs.contains(Bundle.main.bundleIdentifier!),
+               "windows=\(made.windows.count) apps=\(made.bundleIDs.count)")
+        // Apply only Dictionary's part, so nobody else's windows move.
+        let own = WindowArrangement(name: "Test", windows: made.windows.filter { $0.bundleID == bundleID }, displays: made.displays)
+        service.setForTesting([own])
+        put(CGRect(x: 0.02, y: 0.02, width: 0.3, height: 0.4))
+        try? await Task.sleep(nanoseconds: 500_000_000)
+        let movedAway = !near(ArrangementWindows.frame(first), wanted)
+        service.apply(own.id)
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        record("An arrangement puts a moved window back", movedAway && near(ArrangementWindows.frame(first), wanted),
+               "wanted=\(wanted) got=\(ArrangementWindows.frame(first) ?? .zero)")
+        AXUIElementSetAttributeValue(first, kAXMinimizedAttribute as CFString, kCFBooleanTrue)
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
+        service.apply(own.id)
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        var minimized: AnyObject?
+        AXUIElementCopyAttributeValue(first, kAXMinimizedAttribute as CFString, &minimized)
+        record("It brings back a minimized window", minimized as? Bool == false && near(ArrangementWindows.frame(first), wanted), "")
+        put(CGRect(x: 0.02, y: 0.02, width: 0.3, height: 0.4))
+        await quit()
+        service.apply(own.id)
+        let reopened = await window()
+        try? await Task.sleep(nanoseconds: 2_500_000_000)
+        record("It opens a closed app in its place", near(reopened.flatMap(ArrangementWindows.frame), wanted),
+               "got=\(reopened.flatMap(ArrangementWindows.frame) ?? .zero)")
+        await quit()
+        service.setForTesting([])
+        preferences.windowArrangements = saved
+        front?.activate(options: [.activateIgnoringOtherApps])
+    }
+
+    /// Sends marked wheel events through the real tap; a second tap behind it
+    /// reads and swallows them, so no app ever scrolls.
+    private static func testScrollDirection() async {
+        final class Seen { var lines: [Int64] = [] }
+        let seen = Seen(), marker: Int64 = 0x4155474D
+        ScrollDirectionService.shared.start()
+        guard let tap = CGEvent.tapCreate(tap: .cgAnnotatedSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
+                                          eventsOfInterest: 1 << CGEventType.scrollWheel.rawValue, callback: { _, _, event, info in
+            guard event.getIntegerValueField(.eventSourceUserData) == 0x4155474D, let info else { return Unmanaged.passUnretained(event) }
+            Unmanaged<Seen>.fromOpaque(info).takeUnretainedValue().lines.append(event.getIntegerValueField(.scrollWheelEventDeltaAxis1))
+            return nil
+        }, userInfo: Unmanaged.passUnretained(seen).toOpaque()) else { return fail("Mouse wheel is reversed", "no tap") }
+        let source = CFMachPortCreateRunLoopSource(nil, tap, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        for phase in [Int64(0), 2] {
+            guard let event = CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 1, wheel1: 3, wheel2: 0, wheel3: 0) else { continue }
+            event.setIntegerValueField(.eventSourceUserData, value: marker)
+            event.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+            event.post(tap: .cghidEventTap)
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        ScrollDirectionService.shared.stop()
+        CGEvent.tapEnable(tap: tap, enable: false)
+        CFMachPortInvalidate(tap)
+        record("The wheel is reversed, the trackpad isn't", seen.lines == [-3, 3], "seen=\(seen.lines)")
+    }
+
+    private static func testAccessories() {
+        let devices = AccessoryBattery.parse(AccessoryBatteryService.sources())
+        lines.append("INFO  accessories: " + devices.map { "\($0.category) \($0.level)%" }.joined(separator: ", "))
+        let host = NSHostingView(rootView: ColorCopiedView(color: Color(red: 0.2, green: 0.4, blue: 0.8), code: ColorCode.hex.example))
+        record("The colour notice has a size", host.fittingSize.width > 100, "\(host.fittingSize)")
     }
 
     // MARK: - Clipboard history

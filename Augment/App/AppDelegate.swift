@@ -194,6 +194,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fileCutPasteService.stop()
         snapLayoutsService.stop()
         ShowDesktopService.shared.stop()
+        WindowArrangementService.shared.stop()
+        ScrollDirectionService.shared.stop()
         windowSwitcherService.stop()
         QuickPanelController.shared.close()
         DisplayBrightnessService.shared.restoreSoftwareDimming()
@@ -283,6 +285,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: Localizer.string("menu.tour"),
                      action: #selector(showTour),
                      keyEquivalent: "").target = self
+        if preferences.windowArrangementsEnabled {
+            let item = menu.addItem(withTitle: Localizer.string("arr.menu"), action: nil, keyEquivalent: "")
+            let submenu = NSMenu()
+            for arrangement in WindowArrangementService.shared.arrangements {
+                let entry = submenu.addItem(withTitle: arrangement.name, action: #selector(applyArrangement(_:)), keyEquivalent: "")
+                entry.target = self
+                entry.representedObject = arrangement.id
+            }
+            if !submenu.items.isEmpty { submenu.addItem(.separator()) }
+            submenu.addItem(withTitle: Localizer.string("arr.save"), action: #selector(saveArrangement), keyEquivalent: "").target = self
+            item.submenu = submenu
+        }
         menu.addItem(.separator())
         let caffeinateItem = menu.addItem(
             withTitle: Localizer.string("menu.caffeinate"),
@@ -299,6 +313,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // MARK: - Menu actions
+
+    @objc private func applyArrangement(_ sender: NSMenuItem) {
+        if let id = sender.representedObject as? UUID { WindowArrangementService.shared.apply(id) }
+    }
+
+    @objc private func saveArrangement() { WindowArrangementService.shared.saveCurrent() }
 
     @objc private func checkForUpdates() { UpdateService.shared.checkNow() }
 
@@ -396,6 +416,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         requestPermissionsWhenEnabled(preferences.$finderF2Enabled, key: AppGroupKey.finderF2Enabled)
         requestPermissionsWhenEnabled(preferences.$fileCutPasteEnabled, key: AppGroupKey.fileCutPasteEnabled)
         requestPermissionsWhenEnabled(preferences.$showDesktopEnabled, key: AppGroupKey.showDesktopEnabled)
+        requestPermissionsWhenEnabled(preferences.$windowArrangementsEnabled, key: AppGroupKey.windowArrangementsEnabled)
+        requestPermissionsWhenEnabled(preferences.$mouseScrollReversed, key: AppGroupKey.mouseScrollReversed)
         requestPermissionsWhenEnabled(preferences.$snapLayoutsEnabled, key: AppGroupKey.snapLayoutsEnabled)
         requestPermissionsWhenEnabled(preferences.$windowSwitcherEnabled, key: AppGroupKey.windowSwitcherEnabled)
         requestPermissionsWhenEnabled(preferences.$displayKeysEnabled, key: AppGroupKey.displayKeysEnabled)
@@ -513,6 +535,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             DisplayKeysService.shared.stop()
         }
+        // Needs Accessibility; called again the moment that is granted.
+        preferences.mouseScrollReversed && AXIsProcessTrusted() ? ScrollDirectionService.shared.start() : ScrollDirectionService.shared.stop()
+        preferences.windowArrangementsEnabled ? WindowArrangementService.shared.start() : WindowArrangementService.shared.stop()
+        AccessoryBatteryService.shared.onLow = { [weak self] in self?.notchService.accessoryLow($0) }
+        preferences.deviceBatteriesEnabled ? AccessoryBatteryService.shared.start() : AccessoryBatteryService.shared.stop()
+        preferences.colorPickerEnabled ? ColorPickerService.shared.enable() : ColorPickerService.shared.disable()
         preferences.brightnessScheduleEnabled ? BrightnessScheduler.shared.start() : BrightnessScheduler.shared.stop()
         preferences.clipboardPanelEnabled ? ClipboardPanelController.shared.enable() : ClipboardPanelController.shared.disable()
         preferences.screenshotToolEnabled ? ScreenshotTool.shared.enable() : ScreenshotTool.shared.disable()
@@ -645,6 +673,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences.$brightnessScheduleEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$clipboardPanelEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$screenshotToolEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            preferences.$windowArrangementsEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            preferences.$mouseScrollReversed.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            preferences.$deviceBatteriesEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            preferences.$colorPickerEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$meetingsEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$clipboardScreenshotsEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$screenshotShelfEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher()

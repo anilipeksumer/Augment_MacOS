@@ -79,6 +79,8 @@ enum FeatureRequirements {
              AppGroupKey.windowSnappingEnabled,
              AppGroupKey.snapLayoutsEnabled,
              AppGroupKey.showDesktopEnabled,
+             AppGroupKey.windowArrangementsEnabled,
+             AppGroupKey.mouseScrollReversed,
              AppGroupKey.finderEnterBehavior,
              AppGroupKey.finderBackspaceEnabled,
              AppGroupKey.finderBlankDoubleClickEnabled,

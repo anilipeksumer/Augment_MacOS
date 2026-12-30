@@ -90,6 +90,10 @@ struct WindowsPage: View {
                               needs: AppGroupKey.snapLayoutsEnabled)
             }
             Section {
+                FeatureToggle("set.arrangements", isOn: $preferences.windowArrangementsEnabled, needs: AppGroupKey.windowArrangementsEnabled)
+                if preferences.windowArrangementsEnabled { ArrangementRows() }
+            }
+            Section {
                 FeatureToggle("set.desktop", isOn: $preferences.showDesktopEnabled, shortcut: "⌘D", needs: AppGroupKey.showDesktopEnabled)
                 if preferences.showDesktopEnabled && !desktop.shortcutAvailable {
                     Label(Localizer.string("desktop.conflict"), systemImage: "exclamationmark.triangle.fill")
@@ -347,6 +351,14 @@ struct ScreenshotPage: View {
                     key("shot.key_cancel", "Esc")
                 } header: {
                     Text(Localizer.string("shot.keys"))
+                }
+            }
+            Section {
+                FeatureToggle("set.color", isOn: $preferences.colorPickerEnabled, shortcut: "⌃⌥C")
+                if preferences.colorPickerEnabled {
+                    Picker(Localizer.string("color.format"), selection: $preferences.colorCodeFormat) {
+                        ForEach(ColorCode.allCases) { Text($0.example).tag($0.rawValue) }
+                    }
                 }
             }
             Section {

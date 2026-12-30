@@ -59,6 +59,7 @@ Click Augment in the menu bar:
 - **Displays** — brightness for every screen, including external monitors over DDC/CI.
 - **Sound** — output volume, **volume per app**, and **which speaker each app plays on**.
 - **Microphone** mute and **Keep Awake** with durations.
+- **Accessory batteries** — your mouse, keyboard and headphones, if they report their charge to macOS. The notch tells you when one runs low.
 
 </td>
 <td width="45%" align="center">
@@ -75,11 +76,13 @@ Click Augment in the menu bar:
 - **⌥Tab switcher** with live thumbnails of every window and every open app. Press **W**, **M** or **H** to close, minimize or hide the selected one, or just click it.
 - **Snap** windows with ⌘ + arrow keys; press again for two thirds and one third. Pick a layout with ⌃⌥Space.
 - **Quarters, thirds and other displays** — optional shortcuts: ⌃⌥ U I J K, ⌃⌥ D F G and ⌃⌥⌘ ← →.
+- **Saved arrangements** — save where your windows are and bring them back with ⌃⌥1–9, closed apps included. One can also apply by itself when you connect the displays it was saved with.
 - **Click to minimize** from the Dock, **scroll on an icon** to show or hide its app, and keep the Dock on the screen you choose.
 
 ## Screenshots
 
 - **Freeze and draw** — turn it on in Settings → Screenshot, then press ⌃⌥S. The screen stops, menus and videos included; select an area or click a window, draw with a pen, highlighter, arrow or rectangle, blur what others shouldn't see, or copy the text in the picture. ⏎ copies, ⌘S saves. Prefer a live screen while selecting? Switch **Freeze the screen** off. Requires Screen Recording.
+- **Color picker** — press ⌃⌥C and click a color to copy its code as hex, RGB, HSL or SwiftUI.
 
 ## Finder
 
@@ -96,6 +99,7 @@ Click Augment in the menu bar:
 ## Displays, sound & staying awake
 
 - Your keyboard's **brightness and volume keys work on external monitors** — whichever screen the pointer is on.
+- **Reverse the mouse wheel** without changing the trackpad.
 - **Day and night brightness** that fades on schedule.
 - **Keep Awake** like Amphetamine: for a while, while certain apps are open, on power, or until a download finishes — even with the lid closed on power.
 - **Pause music when headphones are removed**, even while the mixer is in use.
@@ -107,14 +111,14 @@ Click Augment in the menu bar:
 | Area | Feature |
 | --- | --- |
 | Notch | Now Playing, file shelf with Quick Look, drop to shelf / AirDrop / zip, clipboard, quick note, Pomodoro (adjustable), mirror, upcoming meetings, screenshots to shelf, brightness, volume, Keep Awake, calendar & battery styles |
-| Quick panel | System stats, per-display brightness, all-displays slider, output volume, per-app volume & output, microphone, meetings, Keep Awake — each section can be hidden |
+| Quick panel | System stats, per-display brightness, all-displays slider, output volume, per-app volume & output, microphone, meetings, accessory batteries, Keep Awake — each section can be hidden |
 | Displays | Native / DDC/CI / software brightness, brightness & volume keys on monitors, on-screen level indicator, day/night schedule |
 | Sound | Volume mixer (macOS 14.2+), per-app output device, pause on headphone removal |
 | Keep Awake | Manual, timed, while apps run, on power, while downloading; display may sleep; lid closed on power |
 | Dock | Window previews (incl. minimized), window controls, click to minimize, scroll to show or hide, Dock lock to a screen |
-| Windows | ⌥Tab switcher with close / minimize / hide, ⌘-arrow snapping with size cycling, quarters & thirds, move between displays, layout picker |
+| Windows | ⌥Tab switcher with close / minimize / hide, ⌘-arrow snapping with size cycling, quarters & thirds, move between displays, layout picker, saved arrangements |
 | Finder | Enter modes, Backspace / empty-space double-click to go up, middle-click new tabs, F2 rename, paste images as PNG, file templates, Copy Path, Open in Terminal, Cut & Paste with undo, folder Quick Look |
-| Screenshots | Freeze or live selection, window pick, pen / highlighter / arrow / rectangle / blur, text recognition, copy or save |
+| Screenshots | Freeze or live selection, window pick, pen / highlighter / arrow / rectangle / blur, text recognition, copy or save, color picker |
 | Clipboard | Text, files, images and screenshots; search, pins, ⌘1–⌘9; skips private copies and excluded apps |
 
 </details>

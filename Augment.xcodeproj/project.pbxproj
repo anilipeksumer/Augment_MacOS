@@ -44,7 +44,20 @@
 		AF2200000000000000000008 /* BrowserControlSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2200000000000000000007 /* BrowserControlSetup.swift */; };
 		AF2200000000000000000005 /* AudioActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2200000000000000000004 /* AudioActivity.swift */; };
 		AF2200000000000000000002 /* MediaSourcePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2200000000000000000001 /* MediaSourcePicker.swift */; };
+		AF2306000000000000000002 /* SettingsArrangements.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2306000000000000000001 /* SettingsArrangements.swift */; };
+		AF2305000000000000000002 /* ColorPickerService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2305000000000000000001 /* ColorPickerService.swift */; };
+		AF2304000000000000000002 /* ColorCode.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2304000000000000000001 /* ColorCode.swift */; };
+		AF2309000000000000000002 /* AccessoryBatteryService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2309000000000000000001 /* AccessoryBatteryService.swift */; };
+		AF2308000000000000000002 /* AccessoryBattery.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2308000000000000000001 /* AccessoryBattery.swift */; };
+		AF2303000000000000000002 /* ScrollDirectionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2303000000000000000001 /* ScrollDirectionService.swift */; };
+		AF2302000000000000000002 /* WindowArrangementService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2302000000000000000001 /* WindowArrangementService.swift */; };
+		AF2301000000000000000002 /* WindowArrangement.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2301000000000000000001 /* WindowArrangement.swift */; };
 		AF2200000000000000000003 /* MediaSourcePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2200000000000000000001 /* MediaSourcePicker.swift */; };
+		AF2307000000000000000003 /* ArrangementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2307000000000000000001 /* ArrangementTests.swift */; };
+		AF2304000000000000000003 /* ColorCode.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2304000000000000000001 /* ColorCode.swift */; };
+		AF2308000000000000000003 /* AccessoryBattery.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2308000000000000000001 /* AccessoryBattery.swift */; };
+		AF2303000000000000000003 /* ScrollDirectionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2303000000000000000001 /* ScrollDirectionService.swift */; };
+		AF2301000000000000000003 /* WindowArrangement.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2301000000000000000001 /* WindowArrangement.swift */; };
 		468B4E45868D4DD295A99A4A /* NotchTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB19F4D535C54C8A843E9381 /* NotchTypes.swift */; };
 		5F8E6717B8D749EF8C44C12B /* NotchContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E40FF692D6549399922F7A2 /* NotchContentView.swift */; };
 		680207686D59420B9D70469A /* NotchService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD3648F803A94D75981B0769 /* NotchService.swift */; };
@@ -184,6 +197,15 @@
 		AF2200000000000000000007 /* BrowserControlSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserControlSetup.swift; sourceTree = "<group>"; };
 		AF2200000000000000000004 /* AudioActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioActivity.swift; sourceTree = "<group>"; };
 		AF2200000000000000000001 /* MediaSourcePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaSourcePicker.swift; sourceTree = "<group>"; };
+		AF2307000000000000000001 /* ArrangementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArrangementTests.swift; sourceTree = "<group>"; };
+		AF2306000000000000000001 /* SettingsArrangements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsArrangements.swift; sourceTree = "<group>"; };
+		AF2305000000000000000001 /* ColorPickerService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorPickerService.swift; sourceTree = "<group>"; };
+		AF2304000000000000000001 /* ColorCode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ColorCode.swift; sourceTree = "<group>"; };
+		AF2309000000000000000001 /* AccessoryBatteryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessoryBatteryService.swift; sourceTree = "<group>"; };
+		AF2308000000000000000001 /* AccessoryBattery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessoryBattery.swift; sourceTree = "<group>"; };
+		AF2303000000000000000001 /* ScrollDirectionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollDirectionService.swift; sourceTree = "<group>"; };
+		AF2302000000000000000001 /* WindowArrangementService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowArrangementService.swift; sourceTree = "<group>"; };
+		AF2301000000000000000001 /* WindowArrangement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowArrangement.swift; sourceTree = "<group>"; };
 		5E40FF692D6549399922F7A2 /* NotchContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchContentView.swift; sourceTree = "<group>"; };
 		EE01000000000000000000A1 /* AppGroupConstants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroupConstants.swift; sourceTree = "<group>"; };
 		EE01000000000000000000A2 /* SharedPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedPreferences.swift; sourceTree = "<group>"; };
@@ -400,6 +422,13 @@
 				AF2200000000000000000007 /* BrowserControlSetup.swift */,
 				AF2200000000000000000004 /* AudioActivity.swift */,
 				AF2200000000000000000001 /* MediaSourcePicker.swift */,
+				AF2305000000000000000001 /* ColorPickerService.swift */,
+				AF2304000000000000000001 /* ColorCode.swift */,
+				AF2309000000000000000001 /* AccessoryBatteryService.swift */,
+				AF2308000000000000000001 /* AccessoryBattery.swift */,
+				AF2303000000000000000001 /* ScrollDirectionService.swift */,
+				AF2302000000000000000001 /* WindowArrangementService.swift */,
+				AF2301000000000000000001 /* WindowArrangement.swift */,
 				FD3648F803A94D75981B0769 /* NotchService.swift */,
 				MED111112222333344445555 /* MediaManager.swift */,
 				EE01000000000000000000B0C /* MediaRemoteProvider.swift */,
@@ -430,6 +459,7 @@
 				ED3A034DF7D3D89F818E5984 /* MirrorView.swift */,
 				4512C512C519FBCDE1C79563 /* SettingsExtras.swift */,
 				AF3300000000000000000003 /* SettingsDemo.swift */,
+				AF2306000000000000000001 /* SettingsArrangements.swift */,
 				C83C06B5855A2289411119ED /* ClipboardPanel.swift */,
 				CFC7F92EB2D778A44945D335 /* QuickPanel.swift */,
 				EE01000000000000000000F7 /* SettingsGeneralPane.swift */,
@@ -484,6 +514,7 @@
 				AD1070000000000000000015 /* DesktopWindowSessionTests.swift */,
 				AF1090000000000000000005 /* FinderOpenShortcutTests.swift */,
 				TT01000000000000000000A4 /* WindowSnappingServiceTests.swift */,
+				AF2307000000000000000001 /* ArrangementTests.swift */,
 				TT01000000000000000000A5 /* AXElementCoercionTests.swift */,
 			);
 			path = AugmentTests;
@@ -717,6 +748,14 @@
 				AF2200000000000000000008 /* BrowserControlSetup.swift in Sources */,
 				AF2200000000000000000005 /* AudioActivity.swift in Sources */,
 				AF2200000000000000000002 /* MediaSourcePicker.swift in Sources */,
+				AF2306000000000000000002 /* SettingsArrangements.swift in Sources */,
+				AF2305000000000000000002 /* ColorPickerService.swift in Sources */,
+				AF2304000000000000000002 /* ColorCode.swift in Sources */,
+				AF2309000000000000000002 /* AccessoryBatteryService.swift in Sources */,
+				AF2308000000000000000002 /* AccessoryBattery.swift in Sources */,
+				AF2303000000000000000002 /* ScrollDirectionService.swift in Sources */,
+				AF2302000000000000000002 /* WindowArrangementService.swift in Sources */,
+				AF2301000000000000000002 /* WindowArrangement.swift in Sources */,
 				680207686D59420B9D70469A /* NotchService.swift in Sources */,
 				MED111112222333344445556 /* MediaManager.swift in Sources */,
 				BB010000000000000000001C /* MediaRemoteProvider.swift in Sources */,
@@ -776,6 +815,11 @@
 				TT0100000000000000000015 /* SharedPreferences.swift in Sources */,
 				TT0100000000000000000016 /* WindowSnappingService.swift in Sources */,
 				AF2200000000000000000003 /* MediaSourcePicker.swift in Sources */,
+				AF2307000000000000000003 /* ArrangementTests.swift in Sources */,
+				AF2304000000000000000003 /* ColorCode.swift in Sources */,
+				AF2308000000000000000003 /* AccessoryBattery.swift in Sources */,
+				AF2303000000000000000003 /* ScrollDirectionService.swift in Sources */,
+				AF2301000000000000000003 /* WindowArrangement.swift in Sources */,
 				TT0100000000000000000017 /* ScreenGeometry.swift in Sources */,
 				TT0100000000000000000018 /* AXElementCoercion.swift in Sources */,
 			);
@@ -927,7 +971,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_TEAM = LUPJND3R24;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -938,7 +982,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anilipeksumer.augment;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -956,7 +1000,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_TEAM = LUPJND3R24;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -967,7 +1011,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anilipeksumer.augment;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -980,7 +1024,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = AugmentFinder/AugmentFinder.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_TEAM = LUPJND3R24;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -990,7 +1034,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anilipeksumer.augment.findersync;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1005,7 +1049,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = AugmentFinder/AugmentFinder.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_TEAM = LUPJND3R24;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1015,7 +1059,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anilipeksumer.augment.findersync;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1031,7 +1075,7 @@
 				CODE_SIGN_ALLOW_ENTITLEMENTS_MODIFICATION = YES;
 				CODE_SIGN_ENTITLEMENTS = AugmentQL/AugmentQL.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_TEAM = LUPJND3R24;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1041,7 +1085,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anilipeksumer.augment.quicklook;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1057,7 +1101,7 @@
 				CODE_SIGN_ALLOW_ENTITLEMENTS_MODIFICATION = YES;
 				CODE_SIGN_ENTITLEMENTS = AugmentQL/AugmentQL.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_TEAM = LUPJND3R24;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1067,7 +1111,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anilipeksumer.augment.quicklook;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1081,7 +1125,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_TEAM = LUPJND3R24;
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1089,7 +1133,7 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anilipeksumer.augment.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1103,7 +1147,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEVELOPMENT_TEAM = LUPJND3R24;
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1111,7 +1155,7 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.1.0;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anilipeksumer.augment.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;

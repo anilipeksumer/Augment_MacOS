@@ -13,7 +13,7 @@ final class DemoStageModel: ObservableObject {
 
 enum DemoScene: String, CaseIterable {
     case previews, dockClick, dockScroll, dockLock
-    case switcher, snap, layouts, desktop
+    case switcher, snap, layouts, desktop, arrange, color
     case cutPaste, enter, goUp, newFile, folderPeek
     case notch, music, shelf, battery, meeting
     case clipboard, screenshot, sound, brightness, awake
@@ -30,6 +30,8 @@ enum DemoScene: String, CaseIterable {
         case "set.snap": return .snap
         case "set.snap_more", "set.layouts": return .layouts
         case "set.desktop": return .desktop
+        case "set.arrangements": return .arrange
+        case "set.color": return .color
         case "set.cut", "set.paste_image": return .cutPaste
         case "set.enter", "set.f2": return .enter
         case "set.backspace", "set.blank_click", "set.middle_tab": return .goUp
@@ -290,6 +292,8 @@ struct DemoCanvas: View {
             case .snap: snap
             case .layouts: layouts
             case .desktop: desktop
+            case .arrange: arrange
+            case .color: color
             case .cutPaste: cutPaste
             case .enter: enter
             case .goUp: goUp
@@ -447,6 +451,43 @@ struct DemoCanvas: View {
             }
             MiniDock()
             MiniKeys(keys: ["⌘", "D"], pressed: bump(t, 0.15, 0.18, 0.21, 0.25) + bump(t, 0.61, 0.64, 0.67, 0.71)).at(496, 162)
+        }
+    }
+
+    private var arrange: some View {
+        let p = bump(t, 0.28, 0.42, 0.88, 0.98)
+        let starts = [CGRect(x: 210, y: 30, width: 190, height: 110), CGRect(x: 60, y: 60, width: 170, height: 96), CGRect(x: 350, y: 14, width: 150, height: 90)]
+        let targets = [CGRect(x: 14, y: 12, width: 316, height: 164), CGRect(x: 338, y: 12, width: 208, height: 78), CGRect(x: 338, y: 98, width: 208, height: 78)]
+        return ZStack {
+            ForEach(0..<3, id: \.self) { i in
+                MiniWindow(tint: [.blue, .green, .orange][i]).place(mix(starts[i], targets[i], p))
+            }
+            MiniKeys(keys: ["⌃", "⌥", "1"], pressed: bump(t, 0.2, 0.24, 0.27, 0.32)).at(280, 158)
+        }
+    }
+
+    private var color: some View {
+        let p = ramp(t, 0.12, 0.44), copied = bump(t, 0.54, 0.6, 0.92, 0.98)
+        let swatches: [Color] = [Color(red: 0.2, green: 0.4, blue: 0.8), .teal, Color(red: 1, green: 0.42, blue: 0.36)]
+        let point = mix(CGPoint(x: 176, y: 74), CGPoint(x: 384, y: 74), p)
+        return ZStack {
+            MiniPanel(radius: 14).place(CGRect(x: 100, y: 18, width: 360, height: 112))
+            ForEach(0..<3, id: \.self) { i in
+                RoundedRectangle(cornerRadius: 9, style: .continuous).fill(swatches[i]).place(CGRect(x: 114 + CGFloat(i) * 112, y: 32, width: 108, height: 84))
+            }
+            Circle().fill(swatches[p < 0.24 ? 0 : p < 0.76 ? 1 : 2])
+                .overlay(Circle().strokeBorder(.white, lineWidth: 4))
+                .overlay(Rectangle().strokeBorder(.white, lineWidth: 1.5).frame(width: 9, height: 9))
+                .frame(width: 58, height: 58)
+                .scaleEffect(1 - 0.1 * bump(t, 0.48, 0.51, 0.53, 0.58))
+                .position(point)
+            HStack(spacing: 8) {
+                RoundedRectangle(cornerRadius: 4).fill(swatches[2]).frame(width: 18, height: 18)
+                Text("#FF6B5C").font(.system(size: 13, weight: .semibold, design: .monospaced)).foregroundStyle(.white)
+            }
+            .padding(.horizontal, 12).frame(height: 32).background(MiniPanel(radius: 10)).fixedSize()
+            .scaleEffect(0.85 + 0.15 * copied).opacity(Double(copied)).at(384, 154)
+            MiniKeys(keys: ["⌃", "⌥", "C"], pressed: bump(t, 0.04, 0.07, 0.1, 0.14)).at(176, 156)
         }
     }
 
@@ -867,7 +908,7 @@ extension SharedPreferences {
     /// The main switches that are on, for the overview.
     var activeFeatureCount: Int {
         [windowPreviewsEnabled, dockClickBehaviorEnabled, dockScrollEnabled, dockLockEnabled, windowSwitcherEnabled,
-         windowSnappingEnabled, snapLayoutsEnabled, showDesktopEnabled, fileCutPasteEnabled, finderPasteImageEnabled,
+         windowSnappingEnabled, snapLayoutsEnabled, showDesktopEnabled, windowArrangementsEnabled, mouseScrollReversed, colorPickerEnabled, deviceBatteriesEnabled, fileCutPasteEnabled, finderPasteImageEnabled,
          finderEnterBehavior != .system, finderF2Enabled, finderBackspaceEnabled, finderBlankDoubleClickEnabled,
          finderMiddleClickEnabled, finderNewFileMenuEnabled, finderExtraMenuEnabled, folderQuickLookEnabled, notchEnabled,
          meetingsEnabled, clipboardPanelEnabled || clipboardHistoryEnabled, screenshotToolEnabled, screenshotShelfEnabled,

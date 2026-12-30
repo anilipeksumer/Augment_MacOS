@@ -199,6 +199,7 @@ struct NotchContentView: View {
                         Image(systemName: power.kind == .connected ? "bolt.fill" : power.kind == .low ? "battery.25percent" : "powerplug")
                             .font(.system(size: 12, weight: .semibold))
                             .foregroundStyle(power.kind == .connected ? Color.green : power.kind == .low ? .red : .white)
+                        if let device = power.device { Image(systemName: device).font(.system(size: 11, weight: .semibold)) }
                         Text("\(power.level)%").font(.system(size: 12, weight: .semibold).monospacedDigit())
                     }
                     .foregroundStyle(.white)

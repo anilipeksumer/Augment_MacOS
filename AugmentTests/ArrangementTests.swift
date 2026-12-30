@@ -1,0 +1,87 @@
+import XCTest
+
+final class ArrangementTests: XCTestCase {
+    private let laptop = CGRect(x: 0, y: 38, width: 1512, height: 860)
+
+    func testPlaceSurvivesARoundTripAndAResolutionChange() {
+        let half = CGRect(x: 756, y: 38, width: 756, height: 860)
+        let unit = ArrangementMath.unit(half, in: laptop)
+        XCTAssertEqual(ArrangementMath.frame(unit, in: laptop), half)
+        XCTAssertEqual(ArrangementMath.frame(unit, in: CGRect(x: -1920, y: 0, width: 1920, height: 1080)),
+                       CGRect(x: -960, y: 0, width: 960, height: 1080))
+    }
+
+    func testWindowsStayReachable() {
+        let lost = ArrangementMath.frame(CGRect(x: 3, y: -2, width: 2, height: 2), in: laptop)
+        XCTAssertLessThanOrEqual(lost.minX, laptop.maxX - 80)
+        XCTAssertGreaterThanOrEqual(lost.minY, laptop.minY)
+        XCTAssertEqual(lost.size, laptop.size)
+    }
+
+    func testMatchingPrefersTitlesThenOrder() {
+        XCTAssertEqual(ArrangementMath.match(saved: ["B", "Gone", "A"], open: ["A", "X", "B"]), [2, 1, 0])
+        XCTAssertEqual(ArrangementMath.match(saved: ["A", "B"], open: ["Z"]), [0, nil])
+        XCTAssertEqual(ArrangementMath.match(saved: ["", ""], open: ["", "", ""]), [0, 1])
+    }
+
+    func testAutomaticNeedsExactlyTheSameDisplays() {
+        let desk = WindowArrangement(name: "Desk", windows: [], displays: ["a", "b"], isAutomatic: true)
+        let manual = WindowArrangement(name: "Manual", windows: [], displays: ["a"])
+        XCTAssertEqual(ArrangementMath.automatic([manual, desk], from: ["a"], to: ["b", "a"]), desk)
+        XCTAssertNil(ArrangementMath.automatic([manual, desk], from: ["a", "b"], to: ["a"]))
+        XCTAssertNil(ArrangementMath.automatic([desk], from: ["a", "b"], to: ["a", "b"]))
+    }
+
+    func testOnlyTheWheelIsReversed() throws {
+        let wheel = try XCTUnwrap(CGEvent(scrollWheelEvent2Source: nil, units: .line, wheelCount: 2, wheel1: 3, wheel2: -2, wheel3: 0))
+        let fields: [CGEventField] = [.scrollWheelEventDeltaAxis1, .scrollWheelEventPointDeltaAxis1, .scrollWheelEventDeltaAxis2, .scrollWheelEventPointDeltaAxis2]
+        let before = fields.map { wheel.getIntegerValueField($0) }
+        let exact = wheel.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1)
+        XCTAssertTrue(ScrollDirection.isWheel(wheel))
+        XCTAssertNotEqual(before[0], 0)
+        ScrollDirection.reverse(wheel)
+        XCTAssertEqual(fields.map { wheel.getIntegerValueField($0) }, before.map { -$0 })
+        XCTAssertEqual(wheel.getDoubleValueField(.scrollWheelEventFixedPtDeltaAxis1), -exact, accuracy: 0.001)
+
+        wheel.setIntegerValueField(.scrollWheelEventScrollPhase, value: 2)
+        XCTAssertFalse(ScrollDirection.isWheel(wheel))
+        wheel.setIntegerValueField(.scrollWheelEventScrollPhase, value: 0)
+        wheel.setIntegerValueField(.scrollWheelEventMomentumPhase, value: 1)
+        XCTAssertFalse(ScrollDirection.isWheel(wheel))
+    }
+
+    func testColorCodes() {
+        XCTAssertEqual(ColorCode.hex.text(red: 1, green: 0.5, blue: 0), "#FF8000")
+        XCTAssertEqual(ColorCode.rgb.text(red: 1, green: 0.5, blue: -0.1), "rgb(255, 128, 0)")
+        XCTAssertEqual(ColorCode.hsl.text(red: 0.2, green: 0.4, blue: 0.8), "hsl(220, 60%, 50%)")
+        XCTAssertEqual(ColorCode.hsl.text(red: 1, green: 0, blue: 0.5), "hsl(330, 100%, 50%)")
+        XCTAssertEqual(ColorCode.hsl.text(red: 1, green: 1, blue: 1), "hsl(0, 0%, 100%)")
+        XCTAssertEqual(ColorCode.swiftUI.text(red: 0.2, green: 0.4, blue: 0.8), "Color(red: 0.200, green: 0.400, blue: 0.800)")
+    }
+
+    func testAccessoryBatteries() {
+        func entry(_ name: String, _ level: Int, _ extra: [String: Any] = [:]) -> [String: Any] {
+            ["Type": "Accessory Source", "Name": name, "Current Capacity": level, "Max Capacity": 100].merging(extra) { $1 }
+        }
+        let all = AccessoryBattery.parse([
+            entry("Mouse", 40, ["Accessory Category": "Mouse"]),
+            entry("Buds", 80, ["Group Identifier": "b", "Part Identifier": "Left"]),
+            entry("Buds", 60, ["Group Identifier": "b", "Part Identifier": "Right"]),
+            entry("Buds", 10, ["Group Identifier": "b", "Part Identifier": "Case"]),
+            ["Type": "InternalBattery", "Name": "Mac", "Current Capacity": 50, "Max Capacity": 100]
+        ])
+        XCTAssertEqual(all.map(\.name), ["Buds", "Mouse"])
+        XCTAssertEqual(all[0].level, 60)
+        XCTAssertEqual(all[0].parts.count, 3)
+        XCTAssertEqual(all[1].symbol, "computermouse.fill")
+
+        var alerts = AccessoryBatteryAlerts()
+        func low(_ level: Int, _ name: String = "Mouse", charging: Bool = false) -> Int {
+            alerts.update(AccessoryBattery.parse([entry(name, level, ["Is Charging": charging])])).count
+        }
+        XCTAssertEqual([low(15), low(14), low(10), low(9)], [0, 0, 1, 0])
+        XCTAssertEqual([low(60), low(20), low(19)], [0, 1, 0])
+        XCTAssertEqual([low(18, "Keyboard"), low(12, "Keyboard")], [1, 0])
+        XCTAssertEqual([low(50), low(9, charging: true)], [0, 0])
+    }
+}

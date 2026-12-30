@@ -117,6 +117,7 @@ private struct QuickPanelView: View {
     @ObservedObject private var caffeinate = CaffeinateService.shared
     @ObservedObject private var preferences = SharedPreferences.shared
     @ObservedObject private var meetings = MeetingsService.shared
+    @ObservedObject private var batteries = AccessoryBatteryService.shared
     @State private var allLevel: Double?
 
     var body: some View {
@@ -125,6 +126,11 @@ private struct QuickPanelView: View {
             if preferences.quickPanelStats {
                 module(title: Localizer.string("stats.title"), icon: "cpu") {
                     SystemStatsModule()
+                }
+            }
+            if !batteries.devices.isEmpty {
+                module(title: Localizer.string("devices.title"), icon: "battery.75percent") {
+                    ForEach(batteries.devices) { AccessoryBatteryRow(device: $0) }
                 }
             }
             if preferences.quickPanelMeetings && preferences.meetingsEnabled && !meetings.events.isEmpty {
@@ -236,6 +242,8 @@ private struct QuickPanelView: View {
         .padding(12)
         .frame(width: QuickPanelController.width)
         .modifier(QuickPanelBackground())
+        .onAppear { batteries.refresh() }
+        .onChange(of: batteries.devices.count) { _ in QuickPanelController.shared.contentSizeChanged() }
         .onChange(of: displays.displays.count) { _ in QuickPanelController.shared.contentSizeChanged() }
     }
 
@@ -257,6 +265,15 @@ private struct QuickPanelView: View {
                 .help(Localizer.string("set.shot_tool") + " · ⌃⌥S")
                 .accessibilityLabel(Localizer.string("set.shot_tool"))
             }
+            if preferences.colorPickerEnabled {
+                Button { ColorPickerService.shared.begin() } label: {
+                    Image(systemName: "eyedropper").font(.system(size: 13)).frame(width: 24, height: 24).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(Localizer.string("set.color") + " · ⌃⌥C")
+                .accessibilityLabel(Localizer.string("set.color"))
+            }
+            if preferences.windowArrangementsEnabled { ArrangementQuickMenu() }
             if preferences.showDesktopEnabled {
                 DesktopQuickButton()
             }
@@ -673,6 +690,47 @@ private struct QuickPanelBackground: ViewModifier {
         } else {
             content.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
+    }
+}
+
+private struct AccessoryBatteryRow: View {
+    let device: AccessoryBattery
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: device.symbol).font(.system(size: 11)).foregroundStyle(.secondary).frame(width: 18)
+            Text(device.name).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 8)
+            ForEach(Array(device.parts.enumerated()), id: \.offset) { _, part in
+                HStack(spacing: 3) {
+                    if let label = ["Left": "devices.left", "Right": "devices.right", "Case": "devices.case"][part.name] {
+                        Text(Localizer.string(label)).font(.system(size: 10)).foregroundStyle(.secondary)
+                    }
+                    if part.isCharging { Image(systemName: "bolt.fill").font(.system(size: 9)).foregroundStyle(.green) }
+                    Text("\(part.level)%").font(.system(size: 12, weight: .medium).monospacedDigit())
+                        .foregroundStyle(part.level <= 20 && !part.isCharging ? Color.red : Color.primary)
+                }
+                .fixedSize()
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct ArrangementQuickMenu: View {
+    @ObservedObject private var service = WindowArrangementService.shared
+    var body: some View {
+        Menu {
+            ForEach(service.arrangements) { item in Button(item.name) { service.apply(item.id) } }
+            if !service.arrangements.isEmpty { Divider() }
+            Button(Localizer.string("arr.save")) { service.saveCurrent() }
+        } label: {
+            Image(systemName: "rectangle.3.group").font(.system(size: 13))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .frame(width: 24, height: 24)
+        .help(Localizer.string("arr.menu"))
+        .accessibilityLabel(Localizer.string("arr.menu"))
     }
 }
 

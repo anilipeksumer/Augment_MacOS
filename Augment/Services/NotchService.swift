@@ -655,10 +655,20 @@ final class NotchService {
         let badge = PowerBadge.forChange(from: viewModel.battery, to: info)
         viewModel.battery = info
         guard let badge, viewModel.showBattery, !demoMode else { return }
+        show(badge, seconds: 2.5)
+    }
+
+    /// A mouse, keyboard or headset is running low.
+    func accessoryLow(_ device: AccessoryBattery) {
+        guard isRunning, !demoMode else { return }
+        show(PowerBadge(kind: .low, level: device.level, device: device.symbol), seconds: 5)
+    }
+
+    private func show(_ badge: PowerBadge, seconds: Double) {
         powerBadgeTask?.cancel()
         withAnimation(NotchMotion.open) { viewModel.powerBadge = badge }
         powerBadgeTask = Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
             guard !Task.isCancelled else { return }
             withAnimation(NotchMotion.close) { self?.viewModel.powerBadge = nil }
         }

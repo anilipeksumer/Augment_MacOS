@@ -16,6 +16,63 @@ func windowServerID(of element: AXUIElement) -> CGWindowID? {
     return _AXUIElementGetWindow(element, &id) == .success && id != 0 ? id : nil
 }
 
+/// The window server keeps the backing store of minimized windows and windows
+/// on other Spaces, but the public API only returns on-screen ones. This is the
+/// call AltTab and DockDoor use; when it is missing the public API takes over.
+private enum WindowServerCapture {
+    private typealias MainConnection = @convention(c) () -> UInt32
+    private typealias CaptureList = @convention(c) (UInt32, UnsafeMutablePointer<CGWindowID>, Int32, UInt32) -> Unmanaged<CFArray>?
+
+    private static let functions: (connection: UInt32, capture: CaptureList)? = {
+        guard let sky = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW),
+              let connection = dlsym(sky, "CGSMainConnectionID"),
+              let capture = dlsym(sky, "CGSHWCaptureWindowList") else { return nil }
+        return (unsafeBitCast(connection, to: MainConnection.self)(), unsafeBitCast(capture, to: CaptureList.self))
+    }()
+
+    static func image(of windowID: CGWindowID) -> CGImage? {
+        guard let functions, CGPreflightScreenCaptureAccess() else { return nil }
+        var id = windowID
+        let options: UInt32 = (1 << 11) | (1 << 9) // ignore global clip shape, nominal resolution
+        let images = functions.capture(functions.connection, &id, 1, options)?.takeRetainedValue() as? [CGImage]
+        return images?.first
+    }
+}
+
+/// What only the window server knows. Every symbol is looked up at run time,
+/// so a macOS version without one simply loses that refinement.
+private enum WindowServerQuery {
+    private typealias MainConnection = @convention(c) () -> UInt32
+    private typealias OrderedIn = @convention(c) (UInt32, CGWindowID, UnsafeMutablePointer<Bool>) -> Int32
+    private typealias ProcessForPID = @convention(c) (pid_t, UnsafeMutablePointer<ProcessSerialNumber>) -> OSStatus
+    private typealias SetFront = @convention(c) (UnsafeMutablePointer<ProcessSerialNumber>, CGWindowID, UInt32) -> CGError
+
+    private static let sky = dlopen("/System/Library/PrivateFrameworks/SkyLight.framework/SkyLight", RTLD_NOW)
+    private static func symbol<T>(_ name: String, in handle: UnsafeMutableRawPointer?, as type: T.Type) -> T? {
+        dlsym(handle, name).map { unsafeBitCast($0, to: type) }
+    }
+    private static let connection = symbol("SLSMainConnectionID", in: sky, as: MainConnection.self)?()
+    private static let orderedIn = symbol("SLSWindowIsOrderedIn", in: sky, as: OrderedIn.self)
+    private static let setFront = symbol("_SLPSSetFrontProcessWithOptions", in: sky, as: SetFront.self)
+    private static let processForPID = symbol("GetProcessForPID", in: UnsafeMutableRawPointer(bitPattern: -2), as: ProcessForPID.self)
+
+    /// True for a window that is open somewhere, even on another Space;
+    /// false for one its app closed but keeps around.
+    static func isOpen(_ id: CGWindowID) -> Bool {
+        guard let connection, let orderedIn else { return false }
+        var result = false
+        return orderedIn(connection, id, &result) == 0 && result
+    }
+
+    /// Switches to the Space the window is on and makes it frontmost.
+    static func bringForward(_ id: CGWindowID, pid: pid_t) -> Bool {
+        guard let processForPID, let setFront else { return false }
+        var process = ProcessSerialNumber()
+        guard processForPID(pid, &process) == noErr else { return false }
+        return setFront(&process, id, 0x200) == .success
+    }
+}
+
 /// Snapshot describing a single on-screen window owned by another process.
 struct DiscoveredWindow: Identifiable, Hashable {
     let id: CGWindowID
@@ -25,6 +82,8 @@ struct DiscoveredWindow: Identifiable, Hashable {
     let frame: CGRect
     let layer: Int
     var isMinimized: Bool = false
+    /// Open on another Space or in full screen, where Accessibility can't see it.
+    var isElsewhere: Bool = false
     /// Not a window: an open app with nothing to show on this screen
     /// (hidden with ⌘H, on another Space, or without windows).
     var isAppPlaceholder: Bool = false
@@ -74,10 +133,6 @@ final class WindowDiscoveryService {
     private let cacheLock = NSLock()
     private var thumbnailCache: [CGWindowID: CachedThumbnail] = [:]
 
-    /// Long-lived cache for "last known good" snapshots. When a window is 
-    /// minimized, macOS stops providing its content, so we fall back to the 
-    /// last frame we captured while it was on-screen.
-    private var persistentThumbnailCache: [CGWindowID: CGImage] = [:]
     private var knownWindows: [CGWindowID: DiscoveredWindow] = [:]
 
     // MARK: - Window enumeration
@@ -201,7 +256,6 @@ final class WindowDiscoveryService {
             let idsToRemove = Array(knownWindows.keys.prefix(knownWindows.count - 256))
             for id in idsToRemove {
                 knownWindows.removeValue(forKey: id)
-                persistentThumbnailCache.removeValue(forKey: id)
             }
         }
         cacheLock.unlock()
@@ -239,6 +293,12 @@ final class WindowDiscoveryService {
             if result.count >= maxCount { return result }
         }
 
+        for w in windowsOnOtherSpaces(bundleID: bundleID) {
+            guard seen.insert(w.id).inserted else { continue }
+            result.append(w)
+            if result.count >= maxCount { return result }
+        }
+
         let supplementalMinSide: CGFloat = 72
         let supplemental = windowsFromCG(
             options: [.optionAll],
@@ -256,6 +316,30 @@ final class WindowDiscoveryService {
             if result.count >= maxCount { break }
         }
         return result
+    }
+
+    /// Accessibility only lists windows of the current Space, so an app whose
+    /// windows are all elsewhere used to look as if it had none.
+    private func windowsOnOtherSpaces(bundleID: String) -> [DiscoveredWindow] {
+        let apps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID)
+        let pids = Set(apps.map(\.processIdentifier))
+        guard let info = CGWindowListCopyWindowInfo([.optionAll, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return [] }
+        return info.compactMap { entry in
+            guard let pid = entry[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
+                  (entry[kCGWindowLayer as String] as? Int) == 0,
+                  (entry[kCGWindowIsOnscreen as String] as? Bool) != true,
+                  (entry[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+                  let id = entry[kCGWindowNumber as String] as? CGWindowID,
+                  let bounds = entry[kCGWindowBounds as String] as? [String: CGFloat],
+                  let width = bounds["Width"], let height = bounds["Height"], min(width, height) >= 100,
+                  WindowServerQuery.isOpen(id) else { return nil }
+            return DiscoveredWindow(
+                id: id, ownerPID: pid, ownerName: entry[kCGWindowOwnerName as String] as? String ?? bundleID,
+                title: entry[kCGWindowName as String] as? String,
+                frame: CGRect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: width, height: height),
+                layer: 0, isElsewhere: true
+            )
+        }
     }
 
     func minimizedWindowsFromAX(bundleID: String) -> [DiscoveredWindow] {
@@ -397,7 +481,7 @@ final class WindowDiscoveryService {
     /// Recording permission missing). Used by the Dock hover preview.
     func captureThumbnail(for windowID: CGWindowID, maxDimension: CGFloat = 320) -> CGImage? {
         let options: CGWindowImageOption = [.boundsIgnoreFraming, .nominalResolution]
-        guard let snapshot = CGWindowListCreateImage(
+        guard let snapshot = WindowServerCapture.image(of: windowID) ?? CGWindowListCreateImage(
             .null,
             .optionIncludingWindow,
             windowID,
@@ -427,26 +511,12 @@ final class WindowDiscoveryService {
         if let image = captureThumbnail(for: window.id, maxDimension: maxDimension) {
             let now = CACurrentMediaTime()
             cacheLock.lock()
+            thumbnailCache = thumbnailCache.filter { now - $0.value.timestamp <= cacheTTL }
             thumbnailCache[window.id] = CachedThumbnail(image: image, timestamp: now)
-            persistentThumbnailCache[window.id] = image
             cacheLock.unlock()
             return image
         }
-        cacheLock.lock()
-        defer { cacheLock.unlock() }
-        return persistentThumbnailCache[window.id]
-    }
-
-    /// Captures every visible app window into the long-lived cache. Minimized
-    /// windows can't be captured (macOS stops rendering them), so the only way
-    /// to show a real image for one is to have grabbed it while it was still
-    /// on screen; running this periodically keeps that cache fresh.
-    func warmThumbnailCache(maxDimension: CGFloat = 640) {
-        let ownPID = ProcessInfo.processInfo.processIdentifier
-        let candidates = windows().filter { $0.layer == 0 && $0.ownerPID != ownPID }
-        for window in candidates.prefix(40) {
-            _ = captureAndCache(window: window, maxDimension: maxDimension)
-        }
+        return nil
     }
 
     /// Drops every cached thumbnail. Called when the user disables previews
@@ -454,7 +524,6 @@ final class WindowDiscoveryService {
     func purgeCache() {
         cacheLock.lock()
         thumbnailCache.removeAll()
-        persistentThumbnailCache.removeAll()
         knownWindows.removeAll()
         cacheLock.unlock()
     }
@@ -466,7 +535,12 @@ final class WindowDiscoveryService {
     /// preview panel.
     @discardableResult
     func focusWindow(_ window: DiscoveredWindow) -> Bool {
-        guard let appElement = matchingAXWindow(for: window) else { return false }
+        guard let appElement = matchingAXWindow(for: window) else {
+            guard window.isElsewhere else { return false }
+            if WindowServerQuery.bringForward(window.id, pid: window.ownerPID) { return true }
+            Self.bringAppForward(pid: window.ownerPID)
+            return true
+        }
 
         // Un-minimize first; otherwise `AXRaise` quietly succeeds but leaves
         // the window stowed in the Dock. Treat failure as non-fatal because
@@ -664,6 +738,9 @@ final class WindowDiscoveryService {
                 }
             }
         }
+
+        // Whatever Accessibility lists is on this Space, so not this window.
+        if window.isElsewhere { return nil }
 
         // Fallback: pick the AX window whose frame is closest to the
         // CG-reported frame. This covers untitled windows (e.g. Finder

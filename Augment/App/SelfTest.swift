@@ -112,7 +112,7 @@ enum SelfTest {
         vm.showBattery = true
         vm.calendarEnabled = true
         // Let MediaManager deliver real now-playing info (long YouTube titles
-        // → scrolling MarqueeText, artwork → ambient colour) before expanding.
+        // and artwork included) before expanding.
         RunLoop.main.run(until: Date().addingTimeInterval(5))
         lines.append("INFO  notch media before expanding: \(vm.mediaInfo?.title ?? "none")")
         flushLog()

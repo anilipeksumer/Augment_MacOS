@@ -15,11 +15,11 @@ final class FinderOpenShortcutService {
     private var middleClick = false
     private var pasteImage = false
     private var f2 = false
-    private var swallowedMouseUp: CGEventType?
+    private var swallowedMouseUp: CGEventType? { didSet { updateAwaitingRelease() } }
     private var pendingMouse: (point: CGPoint, folder: URL?)?
     private var isOpeningTab = false
     private var mode: FinderEnterBehavior = .system
-    private var pressedKey: (key: Int64, action: Action)?
+    private var pressedKey: (key: Int64, action: Action)? { didSet { updateAwaitingRelease() } }
 
     func start(mode: FinderEnterBehavior, backspace: Bool = false, blankDoubleClick: Bool = false,
                middleClick: Bool = false, pasteImage: Bool = false, f2: Bool = false) {
@@ -37,25 +37,36 @@ final class FinderOpenShortcutService {
                                          options: .defaultTap, eventsOfInterest: CGEventMask(mask),
                                          callback: { proxy, type, event, context in
             guard let context else { return Unmanaged.passUnretained(event) }
-            return Unmanaged<FinderOpenShortcutService>.fromOpaque(context).takeUnretainedValue()
-                .handle(proxy: proxy, type: type, event: event)
+            let service = Unmanaged<FinderOpenShortcutService>.fromOpaque(context).takeUnretainedValue()
+            return MainActorTap.deliver(type, event, relevant: service.isRelevant(type)) {
+                service.handle(proxy: proxy, type: type, event: event)
+            }
         }, userInfo: Unmanaged.passUnretained(self).toOpaque()) else { return }
         self.tap = tap
         source = CFMachPortCreateRunLoopSource(nil, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        if let source { EventTapThread.shared.add(source) }
         CGEvent.tapEnable(tap: tap, enable: true)
         isRunning = true
     }
 
     func stop() {
         if let tap { CGEvent.tapEnable(tap: tap, enable: false); CFMachPortInvalidate(tap) }
-        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+        if let source { EventTapThread.shared.remove(source) }
         tap = nil
         source = nil
         pressedKey = nil
         swallowedMouseUp = nil
         pendingMouse = nil
         isRunning = false
+    }
+
+    private func updateAwaitingRelease() { awaitingRelease = pressedKey != nil || swallowedMouseUp != nil }
+
+    /// A swallowed press still needs its release after Finder loses focus.
+    nonisolated(unsafe) private var awaitingRelease = false
+
+    nonisolated private func isRelevant(_ type: CGEventType) -> Bool {
+        awaitingRelease || MainActorTap.finderIsFrontmost
     }
 
     func handle(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {

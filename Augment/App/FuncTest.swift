@@ -4,7 +4,7 @@ import Carbon
 import CoreGraphics
 import SwiftUI
 
-/// End-to-end feature tests, run with `Augment --functest`. Unlike
+/// End-to-end feature tests, run with `Augment --functest --full`. Unlike
 /// `SelfTest`, these actually drive each feature the way a user would —
 /// synthetic key presses, cursor moves over the Dock, real media commands —
 /// and measure the effect. Everything they change is put back afterwards.
@@ -18,6 +18,36 @@ enum FuncTest {
         Task { @MainActor in
             if CommandLine.arguments.contains("--hotkey-routing") {
                 await testHotKeyRouting()
+                finish()
+                return
+            }
+            if CommandLine.arguments.contains("--screenshot-tool") {
+                await testScreenshotTool()
+                finish()
+                return
+            }
+            if CommandLine.arguments.contains("--alert-over-notch") {
+                await testAlertOverNotch()
+                finish()
+                return
+            }
+            if CommandLine.arguments.contains("--settings-cost") {
+                await testSettingsCost()
+                finish()
+                return
+            }
+            if CommandLine.arguments.contains("--demo-sheet") {
+                renderDemoSheet()
+                finish()
+                return
+            }
+            if CommandLine.arguments.contains("--notch-glass") {
+                await renderNotchGlass()
+                finish()
+                return
+            }
+            if CommandLine.arguments.contains("--idle-cost") {
+                await testIdleCost()
                 finish()
                 return
             }
@@ -207,6 +237,8 @@ enum FuncTest {
                 }
                 let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }.count
                 record("Switcher covers every open app", Set(list.map(\.ownerPID)).count >= apps - 1, "apps=\(apps) covered=\(Set(list.map(\.ownerPID)).count)")
+                let steady = await service.exerciseForTesting()
+                record("Switcher re-lists windows in place", steady, "")
                 finish()
                 return
             }
@@ -372,6 +404,13 @@ enum FuncTest {
                 finish()
                 return
             }
+            // The full suite takes over the pointer and keyboard, so a mistyped
+            // or unknown mode must never start it.
+            guard CommandLine.arguments.contains("--full") else {
+                lines.append("FAIL  Unknown test mode; pass --full to run everything (uses the real pointer and keyboard)")
+                finish()
+                return
+            }
             await testNotchHover()
             await testWindowSnapping()
             await testSnapLayoutsPicker()
@@ -441,6 +480,151 @@ enum FuncTest {
         }
     }
 
+    // MARK: - Screenshot tool
+
+    private static var shotsFolder: URL {
+        let dir = AppGroup.sharedDirectory.deletingLastPathComponent().appendingPathComponent("shots")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private static func writePNG(_ image: CGImage, _ name: String) {
+        try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?
+            .write(to: shotsFolder.appendingPathComponent("\(name).png"))
+        lines.append("INFO  wrote \(name) \(image.width)x\(image.height)")
+    }
+
+    /// Works on a made-up picture off screen; never shows the overlay, and
+    /// leaves the clipboard alone.
+    private static func testScreenshotTool() async {
+        let started = Date()
+        let live = await ScreenPicture.all()
+        let expected = NSScreen.screens.allSatisfy { screen in
+            screen.displayID.flatMap { live[$0] }.map { $0.width == Int(screen.frame.width * screen.backingScaleFactor) } ?? false
+        }
+        record("Every screen is captured at full resolution", expected,
+               String(format: "%d screens in %.2f s", live.count, Date().timeIntervalSince(started)))
+
+        let size = CGSize(width: 900, height: 560)
+        let sample = NSImage(size: size, flipped: false) { rect in
+            NSGradient(colors: [.systemTeal, .systemIndigo])?.draw(in: rect, angle: 40)
+            NSColor.white.setFill()
+            NSBezierPath(roundedRect: CGRect(x: 180, y: 150, width: 540, height: 290), xRadius: 16, yRadius: 16).fill()
+            let font: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 30, weight: .semibold), .foregroundColor: NSColor.black]
+            NSAttributedString(string: "Toplantı saat 14:30", attributes: font).draw(at: CGPoint(x: 220, y: 360))
+            NSAttributedString(string: "Secret 8841", attributes: font).draw(at: CGPoint(x: 220, y: 200))
+            return true
+        }
+        guard let picture = sample.cgImage(forProposedRect: nil, context: nil, hints: nil), let screen = NSScreen.main else { return }
+        let area = CGRect(x: 160, y: 130, width: 580, height: 330)
+        let secret = CGRect(x: 210, y: 190, width: 200, height: 56)
+
+        let clean = ScreenshotRenderer.image(from: picture, canvas: size, selection: area, marks: [])
+        let read = clean.map(ScreenshotRenderer.text) ?? ""
+        record("Text in a picture is read", read.contains("14:30") && read.contains("8841"), read.replacingOccurrences(of: "\n", with: " / "))
+
+        let marks = [
+            ScreenshotMark(ink: .blur, color: .red, points: [secret.origin, CGPoint(x: secret.maxX, y: secret.maxY)]),
+            ScreenshotMark(ink: .box, color: .systemRed, points: [CGPoint(x: 212, y: 350), CGPoint(x: 520, y: 405)]),
+            ScreenshotMark(ink: .arrow, color: .systemBlue, points: [CGPoint(x: 680, y: 220), CGPoint(x: 540, y: 350)]),
+            ScreenshotMark(ink: .marker, color: .systemYellow, points: [CGPoint(x: 230, y: 300), CGPoint(x: 330, y: 304), CGPoint(x: 460, y: 300)]),
+            ScreenshotMark(ink: .pen, color: .systemGreen, points: (0..<40).map { CGPoint(x: 560 + Double($0) * 3, y: 260 + sin(Double($0) / 4) * 18) }),
+        ]
+        guard let drawn = ScreenshotRenderer.image(from: picture, canvas: size, selection: area, marks: marks) else {
+            fail("Drawing on a screenshot", "no picture"); return
+        }
+        writePNG(drawn, "shot-drawn")
+        let scale = CGFloat(picture.width) / size.width
+        record("The picture has the size of the selection", drawn.width == Int(area.width * scale) && drawn.height == Int(area.height * scale))
+        record("Blurred text can't be read", !ScreenshotRenderer.text(in: drawn).contains("8841"))
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("augment-shot-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        if let png = ScreenshotRenderer.png(drawn, pointsWide: area.width),
+           let first = try? ScreenshotRenderer.save(png, to: folder), let second = try? ScreenshotRenderer.save(png, to: folder) {
+            record("Saved files are separate and marked as screenshots", first != second && ScreenshotShelfWatcher.isScreenshot(first))
+        } else { fail("Saving a screenshot", "write failed") }
+
+        let panel = ScreenshotPanel(screen: screen, picture: picture, windows: [])
+        panel.setFrame(CGRect(origin: CGPoint(x: -6000, y: -6000), size: size), display: true)
+        panel.canvas.startEditing(with: area)
+        marks.forEach(panel.canvas.add)
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        if let rep = panel.canvas.bitmapImageRepForCachingDisplay(in: panel.canvas.bounds) {
+            panel.canvas.cacheDisplay(in: panel.canvas.bounds, to: rep)
+            if let image = rep.cgImage { writePNG(image, "shot-overlay") }
+        }
+        panel.canvas.undo()
+        record("Undo removes the last mark", panel.canvas.marks.count == marks.count - 1)
+        panel.orderOut(nil)
+    }
+
+    /// Every animated scene at four moments, on one sheet.
+    private static func renderDemoSheet() {
+        let times = [0.15, 0.4, 0.6, 0.8]
+        for (part, scenes) in [DemoScene.allCases.prefix(12), DemoScene.allCases.suffix(from: 12)].enumerated() {
+            let sheet = VStack(spacing: 6) {
+                ForEach(Array(scenes), id: \.self) { scene in
+                    HStack(spacing: 6) {
+                        Text(scene.rawValue).frame(width: 90)
+                        ForEach(times, id: \.self) { t in
+                            DemoCanvas(scene: scene, t: t).background(Color.indigo.opacity(0.8)).clipped()
+                        }
+                    }
+                }
+            }
+            .padding(8).background(Color.white)
+            let renderer = ImageRenderer(content: sheet)
+            renderer.scale = 0.75
+            if let image = renderer.cgImage { writePNG(image, "demo-sheet-\(part)") }
+        }
+    }
+
+    /// Glass only looks like glass in front of something, so this briefly
+    /// shows a coloured backdrop in a corner of the screen.
+    private static func renderNotchGlass() async {
+        guard let screen = NSScreen.main else { return }
+        SystemControlsService.shared.refresh()
+        let size = CGSize(width: NotchContentView.windowWidth, height: 520)
+        let frame = CGRect(x: screen.frame.minX + 20, y: screen.frame.minY + 120, width: size.width, height: size.height)
+        for (name, colors) in [("notch-glass-bright", [Color.orange, .white, .pink]), ("notch-glass-dark", [Color.indigo, .black, .teal])] {
+            let vm = NotchViewModel()
+            vm.showCaffeinate = true
+            vm.showProductivity = true
+            vm.clipboardHistoryEnabled = true
+            vm.lowerTab = .files
+            vm.battery = BatteryInfo.current()
+            vm.mediaInfo = MediaInfo(title: "Midnight City", artist: "M83", appName: "Music",
+                                     appIcon: NSWorkspace.shared.icon(forFile: "/System/Applications/Music.app"), albumArt: nil,
+                                     isPlaying: true, duration: 278, elapsedTime: 100, appBundleID: "com.apple.Music", isJSDisabled: false)
+            vm.isExpanded = true
+            let stripes = HStack(spacing: 0) {
+                ForEach(0..<12, id: \.self) { i in Rectangle().fill(colors[i % 3]) }
+            }
+            var windows: [NSWindow] = []
+            for view in [NSHostingView(rootView: AnyView(stripes)),
+                         NSHostingView(rootView: AnyView(NotchContentView(viewModel: vm, notchRect: screen.notchRect, hasNotch: true)))] {
+                view.sizingOptions = []
+                let window = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                window.level = .floating
+                window.isOpaque = false
+                window.backgroundColor = .clear
+                window.ignoresMouseEvents = true
+                window.contentView = view
+                window.orderFrontRegardless()
+                windows.append(window)
+            }
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            let corner = ScreenGeometry.convertToCG(CGPoint(x: frame.minX, y: frame.maxY))
+            if let image = CGWindowListCreateImage(CGRect(origin: corner, size: size), .optionOnScreenOnly, kCGNullWindowID, [.bestResolution]) {
+                writePNG(image, name)
+            }
+            windows.reversed().forEach { $0.orderOut(nil) }
+        }
+    }
+
     // MARK: - Settings screenshots
 
     /// Opens Settings and saves a PNG of every page to
@@ -483,14 +667,20 @@ enum FuncTest {
         try? await Task.sleep(nanoseconds: 800_000_000)
         let dir = AppGroup.sharedDirectory.deletingLastPathComponent().appendingPathComponent("shots")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        for tab in SettingsTab.allCases {
-            NotificationCenter.default.post(name: SettingsRootView.selectTabNotification, object: tab.rawValue)
-            try? await Task.sleep(nanoseconds: 700_000_000)
-            guard let image = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(window.windowNumber), [.boundsIgnoreFraming, .bestResolution]) else { continue }
-            let rep = NSBitmapImageRep(cgImage: image)
-            try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(tab.rawValue).png"))
-            lines.append("INFO  captured \(tab.rawValue) \(image.width)x\(image.height)")
+        for expanded in [false, true] {
+            SettingsPreview.expandsOptions = expanded
+            for tab in SettingsTab.allCases {
+                NotificationCenter.default.post(name: SettingsRootView.selectTabNotification, object: SettingsTab.allCases.first { $0 != tab }?.rawValue)
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                NotificationCenter.default.post(name: SettingsRootView.selectTabNotification, object: tab.rawValue)
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                guard let image = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(window.windowNumber), [.boundsIgnoreFraming, .bestResolution]) else { continue }
+                let name = tab.rawValue + (expanded ? "-open" : "")
+                try? NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("\(name).png"))
+                lines.append("INFO  captured \(name) \(image.width)x\(image.height)")
+            }
         }
+        SettingsPreview.expandsOptions = false
         controller.close()
 
         for page in [0, 2] {
@@ -554,7 +744,7 @@ enum FuncTest {
         service.viewModelForTesting.lowerTab = .note
         moveCursor(to: center)
         try? await Task.sleep(nanoseconds: 1_200_000_000)
-        let window = NSApp.windows.first { $0 is NSPanel && $0.frame.maxY == screen.frame.maxY && $0.frame.width == 420 }
+        let window = NSApp.windows.first { $0 is NSPanel && $0.frame.maxY == screen.frame.maxY && $0.frame.width == NotchContentView.windowWidth }
         func onScreen(_ key: String) -> CGPoint? {
             guard let window, let f = service.viewModelForTesting.layoutFrames[key] else { return nil }
             return ScreenGeometry.convertToCG(CGPoint(x: window.frame.minX + f.midX, y: window.frame.maxY - f.midY))
@@ -612,6 +802,108 @@ enum FuncTest {
     }
 
     // MARK: - Window snapping (⌘←)
+
+    /// A closed panel must cost nothing: hidden views once kept a core busy.
+    /// An alert asked for from the open notch must be clickable. Shows a real
+    /// alert for a moment; doesn't touch the pointer.
+    private static func testAlertOverNotch() async {
+        let notch = NotchService()
+        notch.start(preferences: .shared)
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
+        notch.viewModelForTesting.isExpanded = true
+        try? await Task.sleep(nanoseconds: 600_000_000)
+        var answer: Bool?
+        var queueRan = false, clicked = false, covered = true, closed = false
+        let alert = NSAlert()
+        alert.messageText = "Augment test"
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Cancel")
+        alert.present { answer = $0 }
+        DispatchQueue.main.async { queueRan = true }
+        for _ in 0..<40 {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            guard alert.window.isVisible, NSApp.modalWindow === alert.window, !clicked else { if clicked { break }; continue }
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            closed = !notch.viewModelForTesting.isExpanded
+            covered = NSApp.windows.contains { $0 is NotchPanel && $0.isVisible && !$0.ignoresMouseEvents && $0.frame.intersects(alert.window.frame) }
+            clicked = true
+            alert.buttons[0].performClick(nil)
+        }
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        notch.stop()
+        record("Alert opened from the notch can be clicked", queueRan && closed && !covered && answer == true,
+               "queue=\(queueRan) notchClosed=\(closed) covered=\(covered) answer=\(String(describing: answer))")
+    }
+
+    /// The animated pictures must stay cheap, and stop with the window.
+    private static func testSettingsCost() async {
+        func cpuSeconds() -> Double {
+            var usage = rusage()
+            getrusage(RUSAGE_SELF, &usage)
+            return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec)
+                + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
+        }
+        func load(over seconds: Double) async -> Double {
+            let start = cpuSeconds()
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            return (cpuSeconds() - start) / seconds * 100
+        }
+        SettingsPreview.playsAlways = true
+        let controller = SettingsWindowController(preferences: .shared, permissionCoordinator: PermissionCoordinator(preferences: .shared))
+        controller.window?.orderFrontRegardless()
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        var worst = 0.0
+        for tab in SettingsTab.allCases where tab.demo != nil {
+            NotificationCenter.default.post(name: SettingsRootView.selectTabNotification, object: tab.rawValue)
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            let cost = await load(over: 3)
+            worst = max(worst, cost)
+            lines.append(String(format: "INFO  %@ %.1f%%", tab.rawValue, cost))
+        }
+        // Each picture plays a few rounds, then rests while the window stays open.
+        try? await Task.sleep(nanoseconds: 11_000_000_000)
+        let resting = await load(over: 4)
+        controller.close()
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        let closed = await load(over: 5)
+        record("Settings animations are cheap and stop on close", worst < 40 && resting < 4 && closed < 2,
+               String(format: "playing=%.1f%% resting=%.2f%% closed=%.2f%% (of one core)", worst, resting, closed))
+    }
+
+    private static func testIdleCost() async {
+        func cpuSeconds() -> Double {
+            var usage = rusage()
+            getrusage(RUSAGE_SELF, &usage)
+            return Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec)
+                + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
+        }
+        func load(over seconds: Double) async -> Double {
+            let start = cpuSeconds()
+            try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+            return (cpuSeconds() - start) / seconds * 100
+        }
+        var meter = OwnUsage.Meter()
+        _ = meter.read()
+        let busyUntil = Date().addingTimeInterval(0.5)
+        while Date() < busyUntil {}
+        let own = meter.read()
+        let share = 1 / Double(ProcessInfo.processInfo.activeProcessorCount)
+        record("Augment's own use is measured", own.cpu > share * 0.7 && own.cpu < share * 1.5 && own.memory > 10_000_000,
+               "cpu=\(own.cpu) memory=\(own.memory / 1_048_576) MB watts=\(own.watts.map { "\($0)" } ?? "none")")
+        let notch = NotchService()
+        notch.start(preferences: .shared)
+        QuickPanelController.shared.open(below: nil)
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        let open = await load(over: 6)
+        QuickPanelController.shared.close()
+        withAnimation(NotchMotion.open) { notch.viewModelForTesting.isExpanded = true }
+        try? await Task.sleep(nanoseconds: 3_000_000_000)
+        withAnimation(NotchMotion.close) { notch.viewModelForTesting.isExpanded = false }
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        let idle = await load(over: 10)
+        notch.stop()
+        record("Closed panels cost almost no CPU", idle < 2, String(format: "idle=%.2f%% quickPanelOpen=%.2f%%", idle, open))
+    }
 
     private static func testHotKeyRouting() async {
         let clipboard = ClipboardPanelController.shared
@@ -760,7 +1052,52 @@ enum FuncTest {
 
     /// The new display / keep-awake / sound / clipboard / screenshot features,
     /// exercised without touching the user's mouse or keyboard.
+    /// Copies marked private must never reach the history; ordinary ones must.
+    private static func testClipboardPrivacy() {
+        let board = NSPasteboard(name: NSPasteboard.Name("augment.privacy.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("AugmentPrivacy-\(UUID().uuidString)")
+        let key = "augment.functest.privacy"
+        defer { try? FileManager.default.removeItem(at: root); AppGroup.setSuiteValue(nil, forKey: key) }
+        let history = ClipboardHistoryService(pasteboard: board, imageDirectory: root, storageKey: key)
+        for marker in ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType"] {
+            board.clearContents()
+            board.setString("secret", forType: .string)
+            board.setString("", forType: NSPasteboard.PasteboardType(marker))
+            history.pollPasteboard()
+        }
+        record("Private copies are not saved", history.items.isEmpty, "count=\(history.items.count)")
+        board.clearContents()
+        board.setString("plain", forType: .string)
+        history.pollPasteboard()
+        record("Ordinary copies are saved", history.items.map(\.value) == ["plain"], "")
+
+        let prefs = SharedPreferences.shared
+        let saved = prefs.clipboardIgnoredApps
+        prefs.clipboardIgnoredApps = ["com.example.secret"]
+        board.clearContents()
+        board.setString("ignored", forType: .string)
+        board.setString("com.example.secret", forType: NSPasteboard.PasteboardType("org.nspasteboard.source"))
+        history.pollPasteboard()
+        prefs.clipboardIgnoredApps = saved
+        record("Copies from ignored apps are not saved", history.items.map(\.value) == ["plain"], "")
+    }
+
+    private static func testPowerBadge() {
+        func info(_ level: Int, _ plugged: Bool) -> BatteryInfo { BatteryInfo(level: level, isCharging: plugged, isPluggedIn: plugged) }
+        record("Power badge appears only when it should",
+               PowerBadge.forChange(from: info(50, false), to: info(50, true))?.kind == .connected
+               && PowerBadge.forChange(from: info(50, true), to: info(50, false))?.kind == .disconnected
+               && PowerBadge.forChange(from: info(21, false), to: info(20, false))?.kind == .low
+               && PowerBadge.forChange(from: info(20, false), to: info(19, false)) == nil
+               && PowerBadge.forChange(from: nil, to: info(50, true)) == nil
+               && PowerBadge.forChange(from: info(21, true), to: info(20, true)) == nil, "")
+    }
+
     private static func testExtras() async {
+        testClipboardPrivacy()
+        testPowerBadge()
+
         // Day/night schedule maths (including a night that crosses midnight).
         func at(_ h: Int, _ m: Int) -> Date { Calendar.current.date(bySettingHour: h, minute: m, second: 0, of: Date())! }
         let ok = BrightnessScheduler.isDay(now: at(12, 0), dayStart: 420, nightStart: 1260)
@@ -1033,11 +1370,34 @@ enum FuncTest {
 
     /// Renders the open notch into PNGs without touching the cursor or
     /// showing anything on screen — safe to run while the user works.
+    private static func renderPowerBadges(on screen: NSScreen, to dir: URL) async {
+        for (name, badge) in [("connected", PowerBadge(kind: .connected, level: 64)), ("low", PowerBadge(kind: .low, level: 10))] {
+            let vm = NotchViewModel()
+            vm.powerBadge = badge
+            let host = NSHostingView(rootView: NotchContentView(viewModel: vm, notchRect: screen.notchRect, hasNotch: screen.hasNotch))
+            host.sizingOptions = []
+            let window = NSWindow(contentRect: CGRect(x: -5000, y: -5000, width: NotchContentView.windowWidth, height: 60),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.backgroundColor = NSColor(white: 0.35, alpha: 1)
+            window.contentView = host
+            window.orderFrontRegardless()
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            if let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+                host.cacheDisplay(in: host.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("notch-power-\(name).png"))
+                lines.append("INFO  captured notch-power-\(name)")
+            }
+            window.close()
+        }
+    }
+
     private static func renderNotchOffscreen() async {
         let screen = NSScreen.screens.first(where: { $0.hasNotch }) ?? NSScreen.main!
         let dir = AppGroup.sharedDirectory.deletingLastPathComponent().appendingPathComponent("shots")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         SystemControlsService.shared.refresh()
+        await renderPowerBadges(on: screen, to: dir)
         for (name, tab, playing) in [("notch-render-files", NotchLowerTab.files, true),
                                      ("notch-render-note", NotchLowerTab.note, false),
                                      ("notch-render-clipboard", NotchLowerTab.clipboard, true)] {
@@ -1072,7 +1432,7 @@ enum FuncTest {
                 vm.meetingIsAlert = true
             }
             vm.isExpanded = true
-            let size = CGSize(width: 420, height: 580)
+            let size = CGSize(width: NotchContentView.windowWidth, height: 580)
             let window = NSWindow(contentRect: CGRect(x: -5000, y: -5000, width: size.width, height: size.height),
                                   styleMask: [.borderless], backing: .buffered, defer: false)
             window.backgroundColor = NSColor(white: 0.35, alpha: 1)
@@ -1495,7 +1855,7 @@ enum FuncTest {
         record("Screenshot arrival stays collapsed", !model.isExpanded && model.screenshotArrival != nil, "")
         record("Screenshot feedback remains click-through", service.passesClicksThroughForTesting, "")
         record("Screenshot joins shelf", model.shelfItems.contains { $0.url == file }, "")
-        if let panel = NSApp.windows.first(where: { $0 is NSPanel && $0.frame.width == 420 }),
+        if let panel = NSApp.windows.first(where: { $0 is NSPanel && $0.frame.width == NotchContentView.windowWidth }),
            let image = CGWindowListCreateImage(.null, .optionIncludingWindow, CGWindowID(panel.windowNumber), [.boundsIgnoreFraming, .bestResolution]) {
             let dir = AppGroup.sharedDirectory.deletingLastPathComponent().appendingPathComponent("shots")
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -1651,10 +2011,10 @@ enum FuncTest {
                "axWindows=\(axWindows.count) windows=\(after.count) titles=\(after.map { $0.window.title ?? "-" })")
         record("Minimized window has an image (same session)", after.contains { $0.thumbnail != nil },
                "withImage=\(after.filter { $0.thumbnail != nil }.count)")
-        // macOS stops rendering minimized windows, so one Augment never saw on
-        // screen can't have an image; it must still appear as an icon card.
-        record("Never-seen minimized window still appears (icon card)", !fresh.isEmpty && fresh.allSatisfy(\.window.isMinimized),
-               "windows=\(fresh.count) minimizedFlag=\(fresh.map(\.window.isMinimized))")
+        // Windows minimized before Augment started have no earlier capture to
+        // fall back on; the image must come from the window server.
+        record("Never-seen minimized window has an image", !fresh.isEmpty && fresh.allSatisfy { $0.window.isMinimized && $0.thumbnail != nil },
+               "windows=\(fresh.count) withImage=\(fresh.filter { $0.thumbnail != nil }.count) minimizedFlag=\(fresh.map(\.window.isMinimized))")
 
         await capturePreviewPanel(snapshots: after, app: app, name: "dock-min")
         await capturePreviewPanel(snapshots: fresh, app: app, name: "dock-min-fresh")
@@ -1810,7 +2170,7 @@ enum FuncTest {
         return NSAppleScript(source: source)?.executeAndReturnError(&error).stringValue
     }
 
-    private static func record(_ name: String, _ ok: Bool, _ detail: String) {
+    private static func record(_ name: String, _ ok: Bool, _ detail: String = "") {
         lines.append("\(ok ? "PASS" : "FAIL")  \(name)\(detail.isEmpty ? "" : "  — \(detail)")")
     }
 

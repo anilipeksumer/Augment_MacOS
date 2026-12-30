@@ -148,6 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         finderBridgeService.start()
+        UpdateService.shared.start()
 
         // --- New feature services ---
         startWindowSnappingIfNeeded()
@@ -163,9 +164,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
             guard let self else { return }
             if !WelcomeTourController.hasShown {
-                WelcomeTourController.show { [weak self] in self?.showSettings() }
-            } else {
+                WelcomeTourController.show { [weak self] in
+                    self?.showSettings()
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { LaunchAtLogin.promptIfNeeded() }
+                }
+            } else if !launchedForFinderBridge {
                 FinderExtensionStatus.promptIfNeeded(preferences: self.preferences)
+                LaunchAtLogin.promptIfNeeded()
             }
         }
         startNotchIfNeeded()
@@ -267,6 +272,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let menu = NSMenu()
         menu.addItem(withTitle: Localizer.string("menu.about"), action: #selector(showAbout), keyEquivalent: "")
             .target = self
+        menu.addItem(withTitle: Localizer.string("menu.update"), action: #selector(checkForUpdates), keyEquivalent: "")
+            .target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: Localizer.string("menu.settings"), action: #selector(showSettings), keyEquivalent: ",")
             .target = self
@@ -292,6 +299,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // MARK: - Menu actions
+
+    @objc private func checkForUpdates() { UpdateService.shared.checkNow() }
 
     @objc private func showAbout() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
@@ -328,9 +337,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if url.host == "settings" {
             settingsController.show()
-            // Note: In a complete implementation, you could parse url.path to route to a specific tab
-            // e.g. /finder routes to Finder settings. The tab reset observer currently resets to General,
-            // so we'll just open the Settings window for now.
         } else if url.host == "finder-bridge" || url.host == "finder-reveal" {
             finderBridgeService.processQueues()
         }
@@ -376,6 +382,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         requestPermissionsWhenEnabled(preferences.$windowPreviewsEnabled, key: AppGroupKey.windowPreviewsEnabled)
         requestPermissionsWhenEnabled(preferences.$dockClickBehaviorEnabled, key: AppGroupKey.dockClickBehaviorEnabled)
+        requestPermissionsWhenEnabled(preferences.$dockScrollEnabled, key: AppGroupKey.dockScrollEnabled)
         requestPermissionsWhenEnabled(preferences.$windowSnappingEnabled, key: AppGroupKey.windowSnappingEnabled)
         preferences.$finderEnterBehavior
             .dropFirst().removeDuplicates().filter { $0 != .system }
@@ -426,6 +433,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         guard permissionCoordinator.state == .granted else { return }
+        windowSnappingService.extrasEnabled = preferences.snapExtrasEnabled
         windowSnappingService.start(shortcutsJSON: preferences.windowSnappingShortcuts)
     }
 
@@ -507,6 +515,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         preferences.brightnessScheduleEnabled ? BrightnessScheduler.shared.start() : BrightnessScheduler.shared.stop()
         preferences.clipboardPanelEnabled ? ClipboardPanelController.shared.enable() : ClipboardPanelController.shared.disable()
+        preferences.screenshotToolEnabled ? ScreenshotTool.shared.enable() : ScreenshotTool.shared.disable()
+        ScreenshotTool.shared.onCopy = { [weak self] in self?.notchService.showScreenshotArrival() }
         preferences.meetingsEnabled ? MeetingsService.shared.start() : MeetingsService.shared.stop()
 
         if preferences.screenshotShelfEnabled || (preferences.clipboardScreenshotsEnabled && (preferences.clipboardHistoryEnabled || preferences.clipboardPanelEnabled)) {
@@ -578,6 +588,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             .store(in: &cancellables)
 
+        preferences.$snapExtrasEnabled
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in self?.windowSnappingService.extrasEnabled = $0 }
+            .store(in: &cancellables)
+
         // File cut & paste toggle
         preferences.$fileCutPasteEnabled
             .receive(on: DispatchQueue.main)
@@ -629,6 +644,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences.$displayKeysEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$brightnessScheduleEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$clipboardPanelEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            preferences.$screenshotToolEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$meetingsEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$clipboardScreenshotsEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$screenshotShelfEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher()

@@ -104,8 +104,16 @@
 		</dict>
 	</array>
 	<key>NSSupportsAutomaticTermination</key>
-	<true/>
+	<false/>
 	<key>NSSupportsSuddenTermination</key>
 	<false/>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/anilipeksumer/Augment_MacOS/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>MO4wtqVN89C5k5xF96XeVELk5LZymG8X8dFFX0BWre8=</string>
+	<key>SUVerifyUpdateBeforeExtraction</key>
+	<true/>
 </dict>
 </plist>

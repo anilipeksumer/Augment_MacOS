@@ -40,7 +40,7 @@ final class WindowSwitcherService {
         if let tap = eventTap {
             CGEvent.tapEnable(tap: tap, enable: false)
             if let src = runLoopSource {
-                CFRunLoopRemoveSource(CFRunLoopGetMain(), src, .commonModes)
+                EventTapThread.shared.remove(src)
             }
         }
         eventTap = nil
@@ -63,7 +63,9 @@ final class WindowSwitcherService {
             callback: { proxy, type, event, refcon -> Unmanaged<CGEvent>? in
                 guard let refcon else { return Unmanaged.passUnretained(event) }
                 let service = Unmanaged<WindowSwitcherService>.fromOpaque(refcon).takeUnretainedValue()
-                return service.handleEvent(type: type, event: event)
+                return MainActorTap.deliver(type, event, relevant: service.isRelevant(type, event)) {
+                    service.handleEvent(type: type, event: event)
+                }
             },
             userInfo: refcon
         ) else {
@@ -74,9 +76,19 @@ final class WindowSwitcherService {
         eventTap = tap
         let source = CFMachPortCreateRunLoopSource(nil, tap, 0)
         runLoopSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        if let source { EventTapThread.shared.add(source) }
         CGEvent.tapEnable(tap: tap, enable: true)
         isRunning = true
+    }
+
+    /// True from the first ⌥Tab until the panel is gone. Set on the tap thread
+    /// so releasing Option right after a quick ⌥Tab is never missed.
+    nonisolated(unsafe) private var engaged = false
+
+    nonisolated private func isRelevant(_ type: CGEventType, _ event: CGEvent) -> Bool {
+        if type == .keyDown, event.getIntegerValueField(.keyboardEventKeycode) == 48,
+           event.flags.contains(.maskAlternate) { engaged = true }
+        return engaged
     }
 
     private func handleEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -87,7 +99,7 @@ final class WindowSwitcherService {
 
         if type == .flagsChanged {
             // Option released while the switcher is open confirms the pick.
-            if panel != nil && !event.flags.contains(.maskAlternate) {
+            if engaged && !event.flags.contains(.maskAlternate) {
                 DispatchQueue.main.async { [weak self] in self?.dismissPanel(activate: true) }
             }
             return Unmanaged.passUnretained(event)
@@ -112,6 +124,12 @@ final class WindowSwitcherService {
                 default: delta = columns
                 }
                 DispatchQueue.main.async { [weak self] in self?.move(by: delta) }
+                return nil
+            case kVK_ANSI_W, kVK_ANSI_M, kVK_ANSI_H:
+                // Holding the key must not close one window after another.
+                if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+                    DispatchQueue.main.async { [weak self] in self?.actOnSelection(Int(keyCode)) }
+                }
                 return nil
             default:
                 break
@@ -138,6 +156,32 @@ final class WindowSwitcherService {
         move(by: backward ? -1 : 1)
     }
 
+    /// W closes, M minimizes and H hides the selected window's app, without
+    /// leaving the switcher.
+    private func actOnSelection(_ key: Int) {
+        guard candidates.indices.contains(selectedIndex) else { return }
+        let target = candidates[selectedIndex]
+        switch key {
+        case kVK_ANSI_H: NSRunningApplication(processIdentifier: target.ownerPID)?.hide()
+        case _ where target.isAppPlaceholder: return
+        case kVK_ANSI_W: windowDiscovery.closeWindow(target)
+        default: windowDiscovery.minimizeWindow(target)
+        }
+        // Let the window finish leaving before listing again.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self, self.panel != nil else { return }
+            self.reload()
+        }
+    }
+
+    private func reload() {
+        let selectedID = candidates.indices.contains(selectedIndex) ? candidates[selectedIndex].id : nil
+        candidates = switchableWindows()
+        guard !candidates.isEmpty else { dismissPanel(activate: false); return }
+        selectedIndex = candidates.firstIndex { $0.id == selectedID } ?? min(selectedIndex, candidates.count - 1)
+        show()
+    }
+
     private func move(by delta: Int) {
         guard !candidates.isEmpty else { return }
         selectedIndex = (selectedIndex + delta + candidates.count) % candidates.count
@@ -150,6 +194,23 @@ final class WindowSwitcherService {
     /// back, then minimized ones, then one tile per open app that has
     /// nothing showing here (hidden, on another Space, or windowless).
     var switchableWindowsForTesting: [DiscoveredWindow] { switchableWindows() }
+
+    /// Opens the panel, lists again as W/M/H would, then closes it without
+    /// switching. Returns whether panel, tiles and selection stayed in step.
+    func exerciseForTesting() async -> Bool {
+        open()
+        guard let first = panel else { return false }
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        move(by: 1)
+        let selected = candidates[selectedIndex].id
+        reload()
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        let ok = panel === first && viewModel.items.map(\.id) == candidates.map(\.id)
+            && candidates[selectedIndex].id == selected && viewModel.selectedIndex == selectedIndex
+            && first.frame.size == viewModel.layout.panelSize
+        dismissPanel(activate: false)
+        return ok && panel == nil
+    }
 
     private func switchableWindows() -> [DiscoveredWindow] {
         let ownPID = ProcessInfo.processInfo.processIdentifier
@@ -186,28 +247,42 @@ final class WindowSwitcherService {
 
     private func open() {
         candidates = switchableWindows()
-        guard !candidates.isEmpty else { return }
+        guard !candidates.isEmpty else { engaged = false; return }
         selectedIndex = candidates.count > 1 ? 1 : 0
+        show()
+    }
 
+    private func show() {
         let screen = ScreenGeometry.screen(containing: NSEvent.mouseLocation) ?? NSScreen.main
-        guard let screen else { return }
+        guard let screen else { engaged = false; return }
         let layout = SwitcherLayout(count: candidates.count, available: screen.visibleFrame.size)
 
+        let known = Dictionary(viewModel.items.map { ($0.id, $0.thumbnail) }, uniquingKeysWith: { first, _ in first })
+        viewModel.onPick = { [weak self] index in
+            guard let self, self.panel != nil else { return }
+            self.selectedIndex = index
+            self.dismissPanel(activate: true)
+        }
         viewModel.layout = layout
         viewModel.selectedIndex = selectedIndex
         viewModel.items = candidates.map { window in
             let app = NSRunningApplication(processIdentifier: window.ownerPID)
             let title = (window.title?.isEmpty == false ? window.title : nil) ?? app?.localizedName ?? window.ownerName
             return WindowSwitcherItem(id: window.id, title: title, appName: app?.localizedName ?? window.ownerName,
-                                      appIcon: app?.icon, thumbnail: nil)
+                                      appIcon: app?.icon, thumbnail: known[window.id] ?? nil)
         }
 
-        let hostingView = NSHostingView(rootView: WindowSwitcherView(viewModel: viewModel))
-        hostingView.sizingOptions = []
         let size = layout.panelSize
-        hostingView.frame = NSRect(origin: .zero, size: size)
         let origin = CGPoint(x: screen.visibleFrame.midX - size.width / 2,
                              y: screen.visibleFrame.midY - size.height / 2)
+        if let panel {
+            panel.setFrame(CGRect(origin: origin, size: size), display: true)
+            loadThumbnails(layout: layout, scale: screen.backingScaleFactor)
+            return
+        }
+        let hostingView = FirstClickHostingView(rootView: WindowSwitcherView(viewModel: viewModel))
+        hostingView.sizingOptions = []
+        hostingView.frame = NSRect(origin: .zero, size: size)
         let p = NSPanel(contentRect: CGRect(origin: origin, size: size),
                         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         p.level = .popUpMenu
@@ -218,22 +293,26 @@ final class WindowSwitcherService {
         p.collectionBehavior = [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary]
         p.orderFrontRegardless()
         panel = p
+        loadThumbnails(layout: layout, scale: screen.backingScaleFactor)
+    }
 
+    private func loadThumbnails(layout: SwitcherLayout, scale: CGFloat) {
         // Show instantly with icons; fill in live thumbnails off the main thread.
         let windows = candidates
         let discovery = windowDiscovery
-        let maxDimension = layout.thumbnailSize.width * (screen.backingScaleFactor)
+        let maxDimension = layout.thumbnailSize.width * scale
         DispatchQueue.global(qos: .userInteractive).async { [weak self] in
             let images = windows.map { $0.isAppPlaceholder ? nil : discovery.captureThumbnail(for: $0.id, maxDimension: maxDimension) }
             DispatchQueue.main.async {
-                guard let self, self.panel != nil, self.viewModel.items.count == images.count else { return }
-                for i in images.indices { self.viewModel.items[i].thumbnail = images[i] }
+                guard let self, self.panel != nil, self.viewModel.items.map(\.id) == windows.map(\.id) else { return }
+                for i in images.indices where images[i] != nil { self.viewModel.items[i].thumbnail = images[i] }
             }
         }
     }
 
     private func dismissPanel(activate: Bool) {
         defer {
+            engaged = false
             panel?.orderOut(nil)
             panel = nil
             candidates = []
@@ -296,6 +375,11 @@ struct SwitcherLayout: Equatable {
 
 // MARK: - UI
 
+/// The switcher is never the key window, so its first click must count.
+private final class FirstClickHostingView: NSHostingView<WindowSwitcherView> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
 private struct WindowSwitcherItem: Identifiable {
     let id: CGWindowID
     let title: String
@@ -308,6 +392,7 @@ private struct WindowSwitcherItem: Identifiable {
 private final class WindowSwitcherViewModel: ObservableObject {
     @Published var items: [WindowSwitcherItem] = []
     @Published var selectedIndex = 0
+    var onPick: (Int) -> Void = { _ in }
     @Published var layout = SwitcherLayout(count: 1, available: CGSize(width: 800, height: 600))
 }
 
@@ -321,6 +406,8 @@ private struct WindowSwitcherView: View {
         LazyVGrid(columns: columns, spacing: SwitcherLayout.spacing) {
             ForEach(Array(viewModel.items.enumerated()), id: \.element.id) { index, item in
                 tile(item, selected: index == viewModel.selectedIndex, layout: layout)
+                    .contentShape(Rectangle())
+                    .onTapGesture { viewModel.onPick(index) }
             }
         }
         .padding(SwitcherLayout.padding)

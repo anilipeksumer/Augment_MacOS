@@ -50,10 +50,12 @@ final class AppleScriptMediaProvider {
         }
 
         for bid in BrowserMediaProvider.bundleIDs where !sources.contains(where: { $0.appBundleID == bid }) {
-            guard MediaInfoFactory.isAppRunning(bundleID: bid) else { continue }
+            // Only for browsers we may not ask: the others already answered.
+            guard MediaInfoFactory.isAppRunning(bundleID: bid), !MediaAccess.isAllowed(bid),
+                  AudioActivity.isAudible(bundleID: bid) != false else { continue }
             for raw in accessibilityWindowTitles(bundleID: bid) {
                 if BrowserMediaProvider.mediaTitleNeedles.contains(where: { raw.contains($0) }) {
-                    sources.append(MediaInfoFactory.make(bundleID: bid, title: raw, subtitle: "Web", playing: true))
+                    sources.append(MediaInfoFactory.make(bundleID: bid, title: raw, subtitle: "Web", playing: true, isJSDisabled: true))
                     break
                 }
             }
@@ -63,7 +65,7 @@ final class AppleScriptMediaProvider {
     }
 
     private func enrichAppleMusicArtwork(_ info: MediaInfo) -> MediaInfo {
-        let embeddedArtwork = artworkCache.appleMusicEmbeddedArtwork()
+        let embeddedArtwork = artworkCache.appleMusicEmbeddedArtwork(track: "\(info.title)|\(info.artist)")
         let fallbackArtwork = embeddedArtwork ?? artworkCache.cachedStoreArtwork(
             bundleID: "com.apple.Music",
             title: info.title,
@@ -82,7 +84,7 @@ final class AppleScriptMediaProvider {
     }
 
     private func fetchDesktopPlayer(bundleID: String, playingOnly: Bool) -> MediaInfo? {
-        guard MediaInfoFactory.isAppRunning(bundleID: bundleID) else { return nil }
+        guard MediaAccess.isAllowed(bundleID) else { return nil }
         switch bundleID {
         case "com.spotify.client": return spotifyInfo(playingOnly: playingOnly)
         case "com.apple.Music": return musicInfo(playingOnly: playingOnly)

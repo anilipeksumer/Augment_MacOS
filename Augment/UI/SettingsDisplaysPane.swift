@@ -1,88 +1,29 @@
 import AppKit
 import SwiftUI
 
-// MARK: - Displays / Dock Lock
+// MARK: - Dock lock
 
-struct DockLockSettingsSections: View {
+struct DockLockSection: View {
     @EnvironmentObject private var preferences: SharedPreferences
-
     @State private var screens: [ScreenIdentity] = ScreenGeometry.allIdentities()
 
     var body: some View {
-        Group {
-
-            Section {
-                ToggleRow(
-                    title: Localizer.string("displays.lock"),
-                    subtitle: Localizer.string("displays.lock_desc"),
-                    systemImage: "lock.fill",
-                    tint: .pink,
-                    isOn: $preferences.dockLockEnabled
-                )
-            } header: {
-                Text(Localizer.string("displays.dock_lock"))
-            } footer: {
-                Text(Localizer.string("displays.dock_lock_desc"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section {
+        Section {
+            FeatureToggle("set.dock_lock", isOn: $preferences.dockLockEnabled)
+            if preferences.dockLockEnabled {
                 ScreenLayoutPreview(
                     screens: screens,
                     selectedKeys: Set(preferences.lockedScreenIdentifiers),
-                    onToggle: { identity in
-                        toggle(identity)
-                    },
-                    enabled: preferences.dockLockEnabled
+                    onToggle: toggle,
+                    enabled: true
                 )
-                .frame(height: 220)
-
-                ForEach(screens) { screen in
-                    Toggle(isOn: bindingForScreen(screen)) {
-                        HStack(spacing: 10) {
-                            Image(systemName: "display")
-                                .foregroundStyle(.pink)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(screen.localizedName)
-                                Text("\(Localizer.string("displays.id")) \(screen.displayID)")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                    .disabled(!preferences.dockLockEnabled)
-                }
-                Button {
-                    screens = ScreenGeometry.allIdentities()
-                } label: {
-                    Label(Localizer.string("displays.refresh"), systemImage: "arrow.clockwise")
-                }
-                .buttonStyle(.bordered)
-            } header: {
-                Text(Localizer.string("displays.connected"))
-            } footer: {
-                Text(Localizer.string("displays.fallback"))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                .frame(height: 170)
+                Caption("set.dock_lock.pick")
             }
         }
-        .onAppear { screens = ScreenGeometry.allIdentities() }
-    }
-
-    private func bindingForScreen(_ screen: ScreenIdentity) -> Binding<Bool> {
-        Binding(
-            get: { preferences.lockedScreenIdentifiers.contains(screen.storageKey) },
-            set: { isOn in
-                if isOn {
-                    if !preferences.lockedScreenIdentifiers.contains(screen.storageKey) {
-                        preferences.lockedScreenIdentifiers.append(screen.storageKey)
-                    }
-                } else {
-                    preferences.lockedScreenIdentifiers.removeAll(where: { $0 == screen.storageKey })
-                }
-            }
-        )
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)) { _ in
+            screens = ScreenGeometry.allIdentities()
+        }
     }
 
     private func toggle(_ identity: ScreenIdentity) {

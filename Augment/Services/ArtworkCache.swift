@@ -16,7 +16,7 @@ final class ArtworkCache {
         }
         lastSpotifyArtworkURL = urlString
         guard let url = URL(string: urlString) else { return nil }
-        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
+        OwnTraffic.session.dataTask(with: url) { [weak self] data, _, _ in
             guard let self, let data, let img = NSImage(data: data) else { return }
             DispatchQueue.main.async {
                 self.cachedSpotifyArtwork = img
@@ -42,7 +42,17 @@ final class ArtworkCache {
         return nil
     }
 
-    func appleMusicEmbeddedArtwork() -> NSImage? {
+    private var embeddedArtwork: (track: String, image: NSImage?)?
+
+    /// Read once per track: it is the full-size cover, sent over Apple events.
+    func appleMusicEmbeddedArtwork(track: String) -> NSImage? {
+        if let embeddedArtwork, embeddedArtwork.track == track { return embeddedArtwork.image }
+        let image = readEmbeddedArtwork()
+        embeddedArtwork = (track, image)
+        return image
+    }
+
+    private func readEmbeddedArtwork() -> NSImage? {
         let source = """
         try
             tell application id "com.apple.Music"
@@ -67,7 +77,7 @@ final class ArtworkCache {
             return
         }
 
-        URLSession.shared.dataTask(with: url) { data, _, _ in
+        OwnTraffic.session.dataTask(with: url) { data, _, _ in
             guard let data,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let results = json["results"] as? [[String: Any]],
@@ -83,7 +93,7 @@ final class ArtworkCache {
                 return
             }
 
-            URLSession.shared.dataTask(with: imgUrl) { imgData, _, _ in
+            OwnTraffic.session.dataTask(with: imgUrl) { imgData, _, _ in
                 if let imgData, let img = NSImage(data: imgData) {
                     completion(img)
                 } else {

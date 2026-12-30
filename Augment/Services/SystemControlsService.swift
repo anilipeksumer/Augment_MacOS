@@ -24,8 +24,66 @@ final class SystemControlsService: ObservableObject {
     var outputDeviceNameOverride: String? { didSet { if let o = outputDeviceNameOverride { outputDeviceName = o } } }
     @Published private(set) var isMicMuted = false
     @Published private(set) var hasMicrophone = false
+    @Published private(set) var outputs: [AudioOutputDevice] = []
+    @Published private(set) var inputs: [AudioOutputDevice] = []
+    @Published private(set) var outputUID = ""
+    @Published private(set) var inputUID = ""
 
     private init() {}
+
+    // MARK: - Choosing devices
+
+    func selectOutput(_ uid: String) {
+        // Picking the speakers by hand is not the same as losing headphones.
+        AudioRouteWatcher.shared.ignoreNextChange()
+        Self.setDefaultDevice(uid, kAudioHardwarePropertyDefaultOutputDevice)
+        refreshAudio()
+    }
+
+    func selectInput(_ uid: String) {
+        Self.setDefaultDevice(uid, kAudioHardwarePropertyDefaultInputDevice)
+        refreshAudio()
+    }
+
+    private static func setDefaultDevice(_ uid: String, _ selector: AudioObjectPropertySelector) {
+        guard var device = allDevices().first(where: { Self.uid(of: $0) == uid }) else { return }
+        var address = AudioObjectPropertyAddress(mSelector: selector, mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        AudioObjectSetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil,
+                                   UInt32(MemoryLayout<AudioDeviceID>.size), &device)
+    }
+
+    private static func allDevices() -> [AudioDeviceID] {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDevices, mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var size = UInt32(0)
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return [] }
+        var ids = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        return AudioObjectGetPropertyData(system, &address, 0, nil, &size, &ids) == noErr ? ids : []
+    }
+
+    /// The devices macOS itself would offer as a default in that direction.
+    private static func devices(_ scope: AudioObjectPropertyScope) -> [AudioOutputDevice] {
+        allDevices().compactMap { device in
+            var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceCanBeDefaultDevice, mScope: scope,
+                                                     mElement: kAudioObjectPropertyElementMain)
+            var allowed = UInt32(0)
+            var size = UInt32(MemoryLayout<UInt32>.size)
+            guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &allowed) == noErr, allowed != 0,
+                  let uid = uid(of: device), let name = name(of: device), !name.hasPrefix("Augment Mixer") else { return nil }
+            return AudioOutputDevice(uid: uid, name: name)
+        }
+    }
+
+    private static func uid(of device: AudioDeviceID) -> String? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDeviceUID, mScope: kAudioObjectPropertyScopeGlobal,
+                                                 mElement: kAudioObjectPropertyElementMain)
+        var value: Unmanaged<CFString>?
+        var size = UInt32(MemoryLayout<Unmanaged<CFString>?>.size)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr else { return nil }
+        return value?.takeRetainedValue() as String?
+    }
 
     /// The screen the notch lives on (built-in when there is one).
     private var targetDisplayID: CGDirectDisplayID? {
@@ -42,6 +100,14 @@ final class SystemControlsService: ObservableObject {
         } else {
             canSetBrightness = false
         }
+        refreshAudio()
+    }
+
+    func refreshAudio() {
+        outputs = Self.devices(kAudioDevicePropertyScopeOutput)
+        inputs = Self.devices(kAudioDevicePropertyScopeInput)
+        outputUID = Self.defaultOutputDevice().flatMap(Self.uid) ?? ""
+        inputUID = Self.defaultInputDevice().flatMap(Self.uid) ?? ""
         if let mic = Self.defaultInputDevice() {
             hasMicrophone = true
             isMicMuted = Self.isInputMuted(mic)
@@ -127,13 +193,18 @@ final class SystemControlsService: ObservableObject {
         var address = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyMute,
                                                  mScope: kAudioDevicePropertyScopeInput,
                                                  mElement: kAudioObjectPropertyElementMain)
-        if AudioObjectHasProperty(device, &address) {
+        // Judge by whatever `toggleMicrophone` would use. Some headsets report
+        // a fixed input volume of 0 that says nothing about being muted.
+        var settable: DarwinBoolean = false
+        if AudioObjectHasProperty(device, &address),
+           AudioObjectIsPropertySettable(device, &address, &settable) == noErr, settable.boolValue {
             var value = UInt32(0)
             var size = UInt32(MemoryLayout<UInt32>.size)
-            if AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr, value != 0 { return true }
+            return AudioObjectGetPropertyData(device, &address, 0, nil, &size, &value) == noErr && value != 0
         }
         address.mSelector = kAudioDevicePropertyVolumeScalar
-        guard AudioObjectHasProperty(device, &address) else { return false }
+        guard AudioObjectHasProperty(device, &address),
+              AudioObjectIsPropertySettable(device, &address, &settable) == noErr, settable.boolValue else { return false }
         var volume = Float32(1)
         var size = UInt32(MemoryLayout<Float32>.size)
         return AudioObjectGetPropertyData(device, &address, 0, nil, &size, &volume) == noErr && volume == 0

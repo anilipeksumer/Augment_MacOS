@@ -240,6 +240,16 @@ public final class SharedPreferences: ObservableObject {
         didSet { write(finderF2Enabled, AppGroupKey.finderF2Enabled) }
     }
 
+    @Published public var dockScrollEnabled: Bool {
+        didSet { write(dockScrollEnabled, AppGroupKey.dockScrollEnabled) }
+    }
+    @Published public var snapExtrasEnabled: Bool {
+        didSet { write(snapExtrasEnabled, AppGroupKey.snapExtrasEnabled) }
+    }
+    @Published public var clipboardIgnoredApps: [String] {
+        didSet { write(clipboardIgnoredApps, AppGroupKey.clipboardIgnoredApps) }
+    }
+
     @Published public var clipboardScreenshotsEnabled: Bool {
         didSet { write(clipboardScreenshotsEnabled, AppGroupKey.clipboardScreenshotsEnabled) }
     }
@@ -392,6 +402,15 @@ public final class SharedPreferences: ObservableObject {
     @Published public var meetingsEnabled: Bool {
         didSet { write(meetingsEnabled, AppGroupKey.meetingsEnabled) }
     }
+    @Published public var screenshotToolEnabled: Bool {
+        didSet { write(screenshotToolEnabled, AppGroupKey.screenshotToolEnabled) }
+    }
+    @Published public var screenshotFreezeEnabled: Bool {
+        didSet { write(screenshotFreezeEnabled, AppGroupKey.screenshotFreezeEnabled) }
+    }
+    @Published public var notchGlassEnabled: Bool {
+        didSet { write(notchGlassEnabled, AppGroupKey.notchGlassEnabled) }
+    }
     @Published public var screenshotShelfEnabled: Bool {
         didSet { write(screenshotShelfEnabled, AppGroupKey.screenshotShelfEnabled) }
     }
@@ -483,6 +502,9 @@ public final class SharedPreferences: ObservableObject {
         self.finderMiddleClickEnabled = Self.loadBool(AppGroupKey.finderMiddleClickEnabled, reg)
         self.finderPasteImageEnabled = Self.loadBool(AppGroupKey.finderPasteImageEnabled, reg)
         self.finderF2Enabled = Self.loadBool(AppGroupKey.finderF2Enabled, reg)
+        self.dockScrollEnabled = Self.loadBool(AppGroupKey.dockScrollEnabled, reg)
+        self.snapExtrasEnabled = Self.loadBool(AppGroupKey.snapExtrasEnabled, reg)
+        self.clipboardIgnoredApps = Self.loadStringArray(AppGroupKey.clipboardIgnoredApps, reg)
         self.clipboardScreenshotsEnabled = Self.loadBool(AppGroupKey.clipboardScreenshotsEnabled, reg)
         self.finderEnterBehavior = FinderEnterBehavior(rawValue: Self.loadString(AppGroupKey.finderEnterBehavior, reg) ?? "system") ?? .system
         self.fileCutPasteEnabled = Self.loadBool(AppGroupKey.fileCutPasteEnabled, reg)
@@ -529,6 +551,9 @@ public final class SharedPreferences: ObservableObject {
         self.awakeLidClosed = Self.loadBool(AppGroupKey.awakeLidClosed, reg)
         self.clipboardPanelEnabled = Self.loadBool(AppGroupKey.clipboardPanelEnabled, reg)
         self.meetingsEnabled = Self.loadBool(AppGroupKey.meetingsEnabled, reg)
+        self.screenshotToolEnabled = Self.loadBool(AppGroupKey.screenshotToolEnabled, reg)
+        self.screenshotFreezeEnabled = Self.loadBool(AppGroupKey.screenshotFreezeEnabled, reg)
+        self.notchGlassEnabled = Self.loadBool(AppGroupKey.notchGlassEnabled, reg)
         self.screenshotShelfEnabled = Self.loadBool(AppGroupKey.screenshotShelfEnabled, reg)
         self.finderExtraMenuEnabled = Self.loadBool(AppGroupKey.finderExtraMenuEnabled, reg)
         self.notchQuickNoteText = Self.loadString(AppGroupKey.notchQuickNoteText, reg) ?? ""

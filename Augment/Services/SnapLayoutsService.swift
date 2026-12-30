@@ -4,41 +4,6 @@ import Carbon
 import CoreGraphics
 import SwiftUI
 
-/// A snap target the picker can place the frontmost window into.
-enum SnapZone: String, CaseIterable, Identifiable {
-    case leftHalf, rightHalf
-    case topLeftQuarter, topRightQuarter, bottomLeftQuarter, bottomRightQuarter
-    case leftThird, centerThird, rightThird
-
-    var id: String { rawValue }
-
-    /// Fraction of the screen's visible frame this zone occupies, expressed
-    /// with AppKit's bottom-left origin (matches `NSScreen.visibleFrame`).
-    var unitRect: CGRect {
-        switch self {
-        case .leftHalf:           return CGRect(x: 0,   y: 0, width: 0.5, height: 1)
-        case .rightHalf:          return CGRect(x: 0.5, y: 0, width: 0.5, height: 1)
-        case .topLeftQuarter:     return CGRect(x: 0,   y: 0.5, width: 0.5, height: 0.5)
-        case .topRightQuarter:    return CGRect(x: 0.5, y: 0.5, width: 0.5, height: 0.5)
-        case .bottomLeftQuarter:  return CGRect(x: 0,   y: 0,   width: 0.5, height: 0.5)
-        case .bottomRightQuarter: return CGRect(x: 0.5, y: 0,   width: 0.5, height: 0.5)
-        case .leftThird:          return CGRect(x: 0,       y: 0, width: 1.0 / 3, height: 1)
-        case .centerThird:        return CGRect(x: 1.0 / 3, y: 0, width: 1.0 / 3, height: 1)
-        case .rightThird:         return CGRect(x: 2.0 / 3, y: 0, width: 1.0 / 3, height: 1)
-        }
-    }
-
-    func frame(in visibleFrame: CGRect) -> CGRect {
-        let u = unitRect
-        return CGRect(
-            x: visibleFrame.minX + u.minX * visibleFrame.width,
-            y: visibleFrame.minY + u.minY * visibleFrame.height,
-            width: u.width * visibleFrame.width,
-            height: u.height * visibleFrame.height
-        )
-    }
-}
-
 /// Windows 11 "Snap Layouts"-style flyout: a hotkey shows a small grid of
 /// window arrangements near the cursor; clicking one snaps the frontmost
 /// window into that zone via Accessibility, mirroring `WindowSnappingService`'s
@@ -64,7 +29,7 @@ final class SnapLayoutsService {
         if let tap = eventTap {
             CGEvent.tapEnable(tap: tap, enable: false)
             if let src = runLoopSource {
-                CFRunLoopRemoveSource(CFRunLoopGetMain(), src, .commonModes)
+                EventTapThread.shared.remove(src)
             }
         }
         eventTap = nil
@@ -87,7 +52,9 @@ final class SnapLayoutsService {
             callback: { proxy, type, event, refcon -> Unmanaged<CGEvent>? in
                 guard let refcon else { return Unmanaged.passUnretained(event) }
                 let service = Unmanaged<SnapLayoutsService>.fromOpaque(refcon).takeUnretainedValue()
-                return service.handleEvent(type: type, event: event)
+                return MainActorTap.deliver(type, event, relevant: service.isRelevant(type, event)) {
+                    service.handleEvent(type: type, event: event)
+                }
             },
             userInfo: refcon
         ) else {
@@ -98,9 +65,15 @@ final class SnapLayoutsService {
         eventTap = tap
         let source = CFMachPortCreateRunLoopSource(nil, tap, 0)
         runLoopSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        if let source { EventTapThread.shared.add(source) }
         CGEvent.tapEnable(tap: tap, enable: true)
         isRunning = true
+    }
+
+    nonisolated private func isRelevant(_ type: CGEventType, _ event: CGEvent) -> Bool {
+        // Space opens the picker, Escape closes it.
+        let key = event.getIntegerValueField(.keyboardEventKeycode)
+        return key == 53 || (key == 49 && event.flags.contains([.maskControl, .maskAlternate]))
     }
 
     private func handleEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -186,14 +159,7 @@ final class SnapLayoutsService {
     private func applyZone(_ zone: SnapZone, to window: AXUIElement, screen: NSScreen?) {
         guard let screen else { return }
         let targetFrame = zone.frame(in: screen.visibleFrame)
-        var position = ScreenGeometry.convertToCG(CGPoint(x: targetFrame.minX, y: targetFrame.maxY))
-        var size = CGSize(width: targetFrame.width, height: targetFrame.height)
-        if let posVal = AXValueCreate(.cgPoint, &position) {
-            AXUIElementSetAttributeValue(window, kAXPositionAttribute as CFString, posVal)
-        }
-        if let sizeVal = AXValueCreate(.cgSize, &size) {
-            AXUIElementSetAttributeValue(window, kAXSizeAttribute as CFString, sizeVal)
-        }
+        AXWindowFrame.set(window, to: targetFrame, within: screen.visibleFrame)
     }
 }
 

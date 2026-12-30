@@ -39,6 +39,8 @@ final class DockInteractionService {
         case iconClicked(bundleID: String)
         /// Middle mouse button was pressed while over a Dock icon.
         case iconMiddleClicked(bundleID: String)
+        /// Scrolled over a Dock icon; `up` follows the fingers.
+        case iconScrolled(bundleID: String, up: Bool)
     }
 
     /// Callback invoked on the main thread for every emitted event.
@@ -83,6 +85,11 @@ final class DockInteractionService {
     private var runLoopSource: CFRunLoopSource?
     private var hoverTap: CFMachPort?
     private var hoverRunLoopSource: CFRunLoopSource?
+    private var scrollTap: CFMachPort?
+    private var scrollRunLoopSource: CFRunLoopSource?
+    private var scrollTotal: Double = 0
+    private var scrollFired = false
+    private var lastScrollTime: CFTimeInterval = 0
     private var dockPID: pid_t = 0
     private var dockElement: AXUIElement?
     /// The Dock can be at most this deep (fully magnified icons included),
@@ -187,7 +194,56 @@ final class DockInteractionService {
         return .started
     }
 
+    /// Its own listen-only tap, installed only while the feature is on, so
+    /// scrolling costs nothing for everyone else.
+    func setScrollEnabled(_ enabled: Bool) {
+        if !enabled {
+            if let source = scrollRunLoopSource { EventTapThread.shared.remove(source) }
+            if let tap = scrollTap { CGEvent.tapEnable(tap: tap, enable: false) }
+            scrollRunLoopSource = nil
+            scrollTap = nil
+            return
+        }
+        guard scrollTap == nil, let tap = CGEvent.tapCreate(
+            tap: .cgSessionEventTap, place: .tailAppendEventTap, options: .listenOnly,
+            eventsOfInterest: 1 << CGEventType.scrollWheel.rawValue,
+            callback: { _, type, event, refcon in
+                guard let refcon else { return Unmanaged.passUnretained(event) }
+                let service = Unmanaged<DockInteractionService>.fromOpaque(refcon).takeUnretainedValue()
+                if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
+                    if let tap = service.scrollTap { CGEvent.tapEnable(tap: tap, enable: true) }
+                } else {
+                    service.handleScroll(event)
+                }
+                return Unmanaged.passUnretained(event)
+            },
+            userInfo: Unmanaged.passUnretained(self).toOpaque()
+        ), let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0) else { return }
+        scrollTap = tap
+        scrollRunLoopSource = source
+        EventTapThread.shared.add(source)
+        CGEvent.tapEnable(tap: tap, enable: true)
+    }
+
+    /// Acts once per gesture, after a small but deliberate movement.
+    private func handleScroll(_ event: CGEvent) {
+        guard event.getIntegerValueField(.scrollWheelEventMomentumPhase) == 0, isInDockZone(event.location) else { return }
+        let now = CACurrentMediaTime()
+        if now - lastScrollTime > 0.25 { scrollTotal = 0; scrollFired = false }
+        lastScrollTime = now
+        guard !scrollFired else { return }
+        scrollTotal += event.getDoubleValueField(.scrollWheelEventPointDeltaAxis1)
+        guard abs(scrollTotal) >= 10 else { return }
+        scrollFired = true
+        if let allowEventAtPoint, !allowEventAtPoint(event.location) { return }
+        guard let bundleID = bundleIDForDockIcon(at: event.location) else { return }
+        let natural = NSEvent(cgEvent: event)?.isDirectionInvertedFromDevice ?? false
+        let up = natural ? scrollTotal < 0 : scrollTotal > 0
+        DispatchQueue.main.async { [onEvent] in onEvent?(.iconScrolled(bundleID: bundleID, up: up)) }
+    }
+
     func stop() {
+        setScrollEnabled(false)
         for source in [runLoopSource, hoverRunLoopSource].compactMap({ $0 }) {
             EventTapThread.shared.remove(source)
         }

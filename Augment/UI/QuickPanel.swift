@@ -54,7 +54,12 @@ final class QuickPanelController {
         isOpen = false
         monitors.forEach { NSEvent.removeMonitor($0) }
         monitors.removeAll()
+        // Ordering a window out does not stop its SwiftUI timelines and timers,
+        // so a merely hidden panel kept redrawing. Drop the whole view tree.
         panel?.orderOut(nil)
+        panel?.contentView = nil
+        panel = nil
+        SystemStatsService.shared.stop()
     }
 
     /// Keeps the panel's top edge pinned while its content grows/shrinks
@@ -184,9 +189,8 @@ private struct QuickPanelView: View {
                 if preferences.quickPanelSound {
                 VStack(alignment: .leading, spacing: 5) {
                     if !controls.outputDeviceName.isEmpty {
-                        Text(controls.outputDeviceName)
-                            .font(.system(size: 12, weight: .medium))
-                            .lineLimit(1)
+                        DeviceMenu(title: controls.outputDeviceName, devices: controls.outputs,
+                                   selected: controls.outputUID, choose: controls.selectOutput)
                     }
                     QuickSlider(value: controls.isMuted ? 0 : controls.volume, icon: volumeIcon,
                                 onIconTap: { controls.toggleMute() }) {
@@ -195,6 +199,7 @@ private struct QuickPanelView: View {
                 }
                 }
                 if preferences.quickPanelMic && controls.hasMicrophone {
+                    HStack(spacing: 6) {
                     Button {
                         controls.toggleMicrophone()
                     } label: {
@@ -211,6 +216,12 @@ private struct QuickPanelView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    if controls.inputs.count > 1 {
+                        DeviceMenu(title: controls.inputs.first { $0.uid == controls.inputUID }?.name ?? "",
+                                   devices: controls.inputs, selected: controls.inputUID, choose: controls.selectInput)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    }
                 }
                 if preferences.quickPanelSound { mixerSection }
             }
@@ -232,6 +243,20 @@ private struct QuickPanelView: View {
         HStack {
             Text("Augment").font(.system(size: 13, weight: .semibold))
             Spacer()
+            if preferences.screenshotToolEnabled {
+                Button {
+                    QuickPanelController.shared.close()
+                    ScreenshotTool.shared.begin()
+                } label: {
+                    Image(systemName: "camera.viewfinder")
+                        .font(.system(size: 13))
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(Localizer.string("set.shot_tool") + " · ⌃⌥S")
+                .accessibilityLabel(Localizer.string("set.shot_tool"))
+            }
             if preferences.showDesktopEnabled {
                 DesktopQuickButton()
             }
@@ -255,7 +280,7 @@ private struct QuickPanelView: View {
             QuickMixerList()
         } else {
             Button {
-                openSettings(.sound)
+                openSettings(.system)
             } label: {
                 HStack(spacing: 4) {
                     Text(Localizer.string("quick.enable_mixer"))
@@ -366,6 +391,27 @@ private struct QuickPanelView: View {
     }
 }
 
+/// The current device's name; click it to choose another one.
+private struct DeviceMenu: View {
+    let title: String
+    let devices: [AudioOutputDevice]
+    let selected: String
+    let choose: (String) -> Void
+
+    var body: some View {
+        Menu {
+            Picker("", selection: Binding(get: { selected }, set: choose)) {
+                ForEach(devices) { Text($0.name).tag($0.uid) }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            Text(title).font(.system(size: 12, weight: .medium)).lineLimit(1)
+        }
+        .menuStyle(.borderlessButton)
+    }
+}
+
 @available(macOS 14.2, *)
 private struct QuickMixerList: View {
     @ObservedObject private var mixer = AudioProcessMixerService.shared
@@ -433,34 +479,31 @@ private extension QuickMixerList {
 }
 
 /// CPU, memory, network and temperature as four compact tiles.
-private struct SystemStatsModule: View {
+struct SystemStatsModule: View {
     @ObservedObject private var stats = SystemStatsService.shared
 
     var body: some View {
         let s = stats.snapshot
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
-            tile(Localizer.string("stats.cpu"), value: "\(Int((s.cpu * 100).rounded()))%", number: s.cpu) {
-                ScrollingSparkline(values: s.cpuHistory, updatedAt: s.updatedAt).frame(height: 18)
+            tile(Localizer.string("stats.cpu"), value: "\(Int((s.cpu * 100).rounded()))%", own: Self.ownCPU(s.own)) {
+                Sparkline(values: s.cpuHistory).frame(height: 18)
             }
             tile(Localizer.string("stats.memory"),
-                 value: "\(Self.gb(s.memoryUsed)) / \(Self.gb(s.memoryTotal)) GB", number: Double(s.memoryUsed)) {
+                 value: "\(Self.gb(s.memoryUsed)) / \(Self.gb(s.memoryTotal)) GB", own: Self.ownMemory(s.own)) {
                 LevelBar(fraction: s.memoryTotal > 0 ? Double(s.memoryUsed) / Double(s.memoryTotal) : 0)
             }
-            tile(Localizer.string("stats.network"), value: nil, number: 0) {
+            tile(Localizer.string("stats.network"), value: nil, own: Self.rate(s.own.bytesPerSecond)) {
                 VStack(alignment: .leading, spacing: 2) {
                     rateRow("arrow.down", s.downBytesPerSecond)
                     rateRow("arrow.up", s.upBytesPerSecond)
                 }
             }
             tile(Localizer.string("stats.temperature"), value: s.temperature.map { "\(Int($0.rounded()))°C" } ?? Self.thermal(s.thermalState),
-                 number: s.temperature ?? 0) {
+                 own: s.own.watts.map(Self.power)) {
                 LevelBar(fraction: s.temperature.map { min(max(($0 - 30) / 70, 0), 1) } ?? Self.thermalFraction(s.thermalState),
                          tint: (s.temperature ?? 0) > 85 || s.thermalState.rawValue >= 2 ? .orange : .green)
             }
         }
-        // Every change eases in over most of the 1 s sample interval, so
-        // bars and numbers glide instead of jumping.
-        .animation(.easeInOut(duration: 0.8), value: s)
         .onAppear { stats.retain() }
         .onDisappear { stats.release() }
     }
@@ -468,25 +511,46 @@ private struct SystemStatsModule: View {
     private func rateRow(_ icon: String, _ rate: Double) -> some View {
         HStack(spacing: 4) {
             Image(systemName: icon).font(.system(size: 9, weight: .bold)).foregroundStyle(Color.primary.opacity(0.55))
-            Text(Self.rate(rate)).modifier(RollingNumber(value: rate))
+            Text(Self.rate(rate))
         }
         .font(.system(size: 11, weight: .medium).monospacedDigit())
     }
 
-    private func tile<Content: View>(_ title: String, value: String?, number: Double, @ViewBuilder content: () -> Content) -> some View {
+    private func tile<Content: View>(_ title: String, value: String?, own: String?, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             Text(title).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
             if let value {
                 Text(value)
                     .font(.system(size: 13, weight: .semibold).monospacedDigit())
                     .lineLimit(1).minimumScaleFactor(0.8)
-                    .modifier(RollingNumber(value: number))
             }
             content()
+            if let own {
+                Spacer(minLength: 0)
+                HStack(spacing: 4) {
+                    Text("Augment")
+                    Spacer(minLength: 2)
+                    Text(own).monospacedDigit()
+                }
+                .font(.system(size: 10))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .help(Localizer.string("stats.own"))
+            }
         }
         .padding(8)
-        .frame(maxWidth: .infinity, minHeight: 62, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: 80, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(0.05)))
+    }
+
+    static func ownCPU(_ own: OwnUsage) -> String {
+        String(format: "%.1f%%", locale: Localizer.currentLocale, own.cpu * 100)
+    }
+
+    static func ownMemory(_ own: OwnUsage) -> String { "\(own.memory / 1_048_576) MB" }
+
+    static func power(_ watts: Double) -> String {
+        watts < 1 ? "\(Int((watts * 1000).rounded())) mW" : String(format: "%.1f W", locale: Localizer.currentLocale, watts)
     }
 
     static func gb(_ bytes: UInt64) -> String { String(format: "%.1f", Double(bytes) / 1_073_741_824) }
@@ -513,55 +577,27 @@ private struct SystemStatsModule: View {
     }
 }
 
-/// Digits roll to their new value (macOS 14+), like Control Center.
-private struct RollingNumber: ViewModifier {
-    let value: Double
-    func body(content: Content) -> some View {
-        if #available(macOS 14.0, *) {
-            content.contentTransition(.numericText(value: value))
-        } else {
-            content
-        }
-    }
-}
-
-/// A smooth, filled CPU graph that scrolls continuously between samples
-/// instead of redrawing in one-second steps.
-private struct ScrollingSparkline: View {
+/// A filled CPU graph, drawn once per sample.
+struct Sparkline: View {
     let values: [Double]
-    let updatedAt: Date
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30)) { context in
-            Canvas { ctx, size in
-                guard values.count > 1 else { return }
-                let visible = 30
-                let step = size.width / CGFloat(visible - 1)
-                let progress = min(max(context.date.timeIntervalSince(updatedAt) / 1.0, 0), 1)
-                let shift = step * CGFloat(1 - progress)
-                let points = values.suffix(visible + 1).enumerated().map { i, v -> CGPoint in
-                    let count = min(values.count, visible + 1)
-                    let x = size.width - CGFloat(count - 1 - i) * step + shift
-                    return CGPoint(x: x, y: size.height - CGFloat(min(max(v, 0), 1)) * (size.height - 2) - 1)
-                }
-                var line = Path()
-                line.move(to: points[0])
-                for i in 1..<points.count {
-                    let a = points[i - 1], b = points[i]
-                    let mid = CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2)
-                    line.addQuadCurve(to: mid, control: a)
-                    if i == points.count - 1 { line.addQuadCurve(to: b, control: b) }
-                }
-                var fill = line
-                fill.addLine(to: CGPoint(x: points.last!.x, y: size.height))
-                fill.addLine(to: CGPoint(x: points.first!.x, y: size.height))
-                fill.closeSubpath()
-                ctx.clip(to: Path(CGRect(origin: .zero, size: size)))
-                ctx.fill(fill, with: .linearGradient(
-                    Gradient(colors: [Color.accentColor.opacity(0.35), Color.accentColor.opacity(0.02)]),
-                    startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
-                ctx.stroke(line, with: .color(.accentColor), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
+        Canvas { ctx, size in
+            guard values.count > 1 else { return }
+            let recent = Array(values.suffix(30))
+            let step = size.width / 29
+            let points = recent.enumerated().map { i, v in
+                CGPoint(x: size.width - CGFloat(recent.count - 1 - i) * step,
+                        y: size.height - CGFloat(min(max(v, 0), 1)) * (size.height - 2) - 1)
             }
+            var line = Path()
+            line.addLines(points)
+            var fill = line
+            fill.addLine(to: CGPoint(x: points[points.count - 1].x, y: size.height))
+            fill.addLine(to: CGPoint(x: points[0].x, y: size.height))
+            fill.closeSubpath()
+            ctx.fill(fill, with: .color(.accentColor.opacity(0.18)))
+            ctx.stroke(line, with: .color(.accentColor), style: StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round))
         }
     }
 }

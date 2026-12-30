@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		AF1200000000000000000003 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = AF1200000000000000000005 /* Sparkle */; };
         AF1091000000000000000001 /* ClipboardImageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF1091000000000000000003; };
         AF1091000000000000000002 /* ClipboardImageStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF1091000000000000000003; };
 
@@ -27,17 +28,24 @@
 		32F8FEA3E77FB676C77780B3 /* FinderServicesProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BDC8670CE194855D81868CC /* FinderServicesProvider.swift */; };
 		9F5708230B809EF21C46EB51 /* AudioRouteWatcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79FB76EFA6A1AFE0E1E2A54F /* AudioRouteWatcher.swift */; };
 		55B828C3ED3B8CEA41D27B46 /* FinderExtensionStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E94E4FF33A70805A46FB5B1 /* FinderExtensionStatus.swift */; };
+		AF1100000000000000000001 /* LaunchAtLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF1100000000000000000002 /* LaunchAtLogin.swift */; };
+		AF1200000000000000000001 /* UpdateService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF1200000000000000000002 /* UpdateService.swift */; };
 		5DDF7947BCAA28AEC95E049A /* MeetingsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 370707631BAB168E23D5599C /* MeetingsService.swift */; };
 		7C49F31B3909702F7899639F /* DisplayKeysService.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE94E38BFF8BC8D3CF26D9DA /* DisplayKeysService.swift */; };
 		0A76B02B2BBA44720D885117 /* DisplayBrightnessService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A4167340C51A3568C3AF833 /* DisplayBrightnessService.swift */; };
+		AF1100000000000000000003 /* EventTapThread.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F4578CEA03E1CC3C1A69893 /* EventTapThread.swift */; };
 		EA55D0AE3C2F8D4C5A1E2677 /* EventTapThread.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F4578CEA03E1CC3C1A69893 /* EventTapThread.swift */; };
 		28EAF47FBC1C22A2F11F80DA /* DDCPrivateSymbols.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77BCD54C7E7D22810C437159 /* DDCPrivateSymbols.swift */; };
 		40143AC680A92CF29BC9AE30 /* AudioProcessMixerService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7D13A664FB608966F3F2932 /* AudioProcessMixerService.swift */; };
 		2D5B490A7CE5ABA23699E118 /* VolumeMixerSettingsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = C077CBBBF2DC20923F1BEE06 /* VolumeMixerSettingsPane.swift */; };
 		86983F25D48233F1F12A9B54 /* ClipboardHistoryService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 114EAAB4F7ECBC5367D1F56C /* ClipboardHistoryService.swift */; };
+		AF3300000000000000000004 /* SettingsDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF3300000000000000000003 /* SettingsDemo.swift */; };
+		AF3300000000000000000002 /* ScreenshotTool.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF3300000000000000000001 /* ScreenshotTool.swift */; };
+		AF2200000000000000000008 /* BrowserControlSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2200000000000000000007 /* BrowserControlSetup.swift */; };
+		AF2200000000000000000005 /* AudioActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2200000000000000000004 /* AudioActivity.swift */; };
+		AF2200000000000000000002 /* MediaSourcePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2200000000000000000001 /* MediaSourcePicker.swift */; };
+		AF2200000000000000000003 /* MediaSourcePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF2200000000000000000001 /* MediaSourcePicker.swift */; };
 		468B4E45868D4DD295A99A4A /* NotchTypes.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB19F4D535C54C8A843E9381 /* NotchTypes.swift */; };
-		E31BA590636557258287A190 /* AmbientColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C89AAEF6725637658FA11CB5 /* AmbientColor.swift */; };
-		DDC7AFF507E0D0D6D2CF5CEA /* MarqueeText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 28CF7D0009E9937F17EEEEF3 /* MarqueeText.swift */; };
 		5F8E6717B8D749EF8C44C12B /* NotchContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E40FF692D6549399922F7A2 /* NotchContentView.swift */; };
 		680207686D59420B9D70469A /* NotchService.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD3648F803A94D75981B0769 /* NotchService.swift */; };
 		BB0100000000000000000001 /* AugmentApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE01000000000000000000B1 /* AugmentApp.swift */; };
@@ -81,14 +89,8 @@
 		BB0100000000000000000021 /* BrowserMediaProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE01000000000000000000B11 /* BrowserMediaProvider.swift */; };
 		BB0100000000000000000022 /* MediaCommandSender.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE01000000000000000000B12 /* MediaCommandSender.swift */; };
 		BB0100000000000000000024 /* SettingsGeneralPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE01000000000000000000F7 /* SettingsGeneralPane.swift */; };
-		BB0100000000000000000025 /* SettingsHoverPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE01000000000000000000F8 /* SettingsHoverPane.swift */; };
-		BB0100000000000000000026 /* SettingsWindowControlsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE01000000000000000000F9 /* SettingsWindowControlsPane.swift */; };
-		BB0100000000000000000027 /* SettingsDockClickPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE01000000000000000000FA /* SettingsDockClickPane.swift */; };
 		BB0100000000000000000028 /* SettingsDisplaysPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE01000000000000000000FB /* SettingsDisplaysPane.swift */; };
-		BB0100000000000000000029 /* SettingsFinderPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE01000000000000000000FC /* SettingsFinderPane.swift */; };
-		BB010000000000000000002A /* SettingsPermissionsPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE01000000000000000000FD /* SettingsPermissionsPane.swift */; };
 		BB010000000000000000002B /* SettingsWindowSnappingPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE01000000000000000000FE /* SettingsWindowSnappingPane.swift */; };
-		BB010000000000000000002C /* SettingsNotchPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE01000000000000000000FF /* SettingsNotchPane.swift */; };
 		BB010000000000000000002D /* AboutWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE01000000000000000000E0 /* AboutWindow.swift */; };
 		CC0100000000000000000001 /* FinderSync.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE01000000000000000000C1 /* FinderSync.swift */; };
 		CC0100000000000000000002 /* AppGroupConstants.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE01000000000000000000A1 /* AppGroupConstants.swift */; };
@@ -168,6 +170,8 @@
 		8BDC8670CE194855D81868CC /* FinderServicesProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderServicesProvider.swift; sourceTree = "<group>"; };
 		79FB76EFA6A1AFE0E1E2A54F /* AudioRouteWatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioRouteWatcher.swift; sourceTree = "<group>"; };
 		9E94E4FF33A70805A46FB5B1 /* FinderExtensionStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FinderExtensionStatus.swift; sourceTree = "<group>"; };
+		AF1100000000000000000002 /* LaunchAtLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchAtLogin.swift; sourceTree = "<group>"; };
+		AF1200000000000000000002 /* UpdateService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateService.swift; sourceTree = "<group>"; };
 		370707631BAB168E23D5599C /* MeetingsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MeetingsService.swift; sourceTree = "<group>"; };
 		AE94E38BFF8BC8D3CF26D9DA /* DisplayKeysService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayKeysService.swift; sourceTree = "<group>"; };
 		6A4167340C51A3568C3AF833 /* DisplayBrightnessService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayBrightnessService.swift; sourceTree = "<group>"; };
@@ -176,6 +180,10 @@
 		F7D13A664FB608966F3F2932 /* AudioProcessMixerService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioProcessMixerService.swift; sourceTree = "<group>"; };
 		C077CBBBF2DC20923F1BEE06 /* VolumeMixerSettingsPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VolumeMixerSettingsPane.swift; sourceTree = "<group>"; };
 		114EAAB4F7ECBC5367D1F56C /* ClipboardHistoryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardHistoryService.swift; sourceTree = "<group>"; };
+		AF3300000000000000000001 /* ScreenshotTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenshotTool.swift; sourceTree = "<group>"; };
+		AF2200000000000000000007 /* BrowserControlSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserControlSetup.swift; sourceTree = "<group>"; };
+		AF2200000000000000000004 /* AudioActivity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioActivity.swift; sourceTree = "<group>"; };
+		AF2200000000000000000001 /* MediaSourcePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaSourcePicker.swift; sourceTree = "<group>"; };
 		5E40FF692D6549399922F7A2 /* NotchContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchContentView.swift; sourceTree = "<group>"; };
 		EE01000000000000000000A1 /* AppGroupConstants.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppGroupConstants.swift; sourceTree = "<group>"; };
 		EE01000000000000000000A2 /* SharedPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedPreferences.swift; sourceTree = "<group>"; };
@@ -227,22 +235,15 @@
 		307251077338447A505A130C /* WelcomeTour.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeTour.swift; sourceTree = "<group>"; };
 		ED3A034DF7D3D89F818E5984 /* MirrorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MirrorView.swift; sourceTree = "<group>"; };
 		4512C512C519FBCDE1C79563 /* SettingsExtras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsExtras.swift; sourceTree = "<group>"; };
+		AF3300000000000000000003 /* SettingsDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsDemo.swift; sourceTree = "<group>"; };
 		C83C06B5855A2289411119ED /* ClipboardPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipboardPanel.swift; sourceTree = "<group>"; };
 		CFC7F92EB2D778A44945D335 /* QuickPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickPanel.swift; sourceTree = "<group>"; };
 		EE01000000000000000000F5 /* ScreenGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScreenGeometry.swift; sourceTree = "<group>"; };
 		EE01000000000000000000F6 /* MouseEventCatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MouseEventCatcher.swift; sourceTree = "<group>"; };
 		EE01000000000000000000F7 /* SettingsGeneralPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsGeneralPane.swift; sourceTree = "<group>"; };
-		EE01000000000000000000F8 /* SettingsHoverPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsHoverPane.swift; sourceTree = "<group>"; };
-		EE01000000000000000000F9 /* SettingsWindowControlsPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindowControlsPane.swift; sourceTree = "<group>"; };
-		EE01000000000000000000FA /* SettingsDockClickPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsDockClickPane.swift; sourceTree = "<group>"; };
 		EE01000000000000000000FB /* SettingsDisplaysPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsDisplaysPane.swift; sourceTree = "<group>"; };
-		EE01000000000000000000FC /* SettingsFinderPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsFinderPane.swift; sourceTree = "<group>"; };
-		EE01000000000000000000FD /* SettingsPermissionsPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPermissionsPane.swift; sourceTree = "<group>"; };
 		EE01000000000000000000FE /* SettingsWindowSnappingPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWindowSnappingPane.swift; sourceTree = "<group>"; };
-		EE01000000000000000000FF /* SettingsNotchPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsNotchPane.swift; sourceTree = "<group>"; };
 		FB19F4D535C54C8A843E9381 /* NotchTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchTypes.swift; sourceTree = "<group>"; };
-		C89AAEF6725637658FA11CB5 /* AmbientColor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmbientColor.swift; sourceTree = "<group>"; };
-		28CF7D0009E9937F17EEEEF3 /* MarqueeText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarqueeText.swift; sourceTree = "<group>"; };
 		FD3648F803A94D75981B0769 /* NotchService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotchService.swift; sourceTree = "<group>"; };
 		MED111112222333344445555 /* MediaManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaManager.swift; sourceTree = "<group>"; };
 		MED111112222333344445557 /* MediaWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MediaWidget.swift; sourceTree = "<group>"; };
@@ -259,6 +260,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AF1200000000000000000003 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -385,6 +387,8 @@
 				8BDC8670CE194855D81868CC /* FinderServicesProvider.swift */,
 				79FB76EFA6A1AFE0E1E2A54F /* AudioRouteWatcher.swift */,
 				9E94E4FF33A70805A46FB5B1 /* FinderExtensionStatus.swift */,
+				AF1100000000000000000002 /* LaunchAtLogin.swift */,
+				AF1200000000000000000002 /* UpdateService.swift */,
 				370707631BAB168E23D5599C /* MeetingsService.swift */,
 				AE94E38BFF8BC8D3CF26D9DA /* DisplayKeysService.swift */,
 				6A4167340C51A3568C3AF833 /* DisplayBrightnessService.swift */,
@@ -392,6 +396,10 @@
 				77BCD54C7E7D22810C437159 /* DDCPrivateSymbols.swift */,
 				F7D13A664FB608966F3F2932 /* AudioProcessMixerService.swift */,
 				114EAAB4F7ECBC5367D1F56C /* ClipboardHistoryService.swift */,
+				AF3300000000000000000001 /* ScreenshotTool.swift */,
+				AF2200000000000000000007 /* BrowserControlSetup.swift */,
+				AF2200000000000000000004 /* AudioActivity.swift */,
+				AF2200000000000000000001 /* MediaSourcePicker.swift */,
 				FD3648F803A94D75981B0769 /* NotchService.swift */,
 				MED111112222333344445555 /* MediaManager.swift */,
 				EE01000000000000000000B0C /* MediaRemoteProvider.swift */,
@@ -401,7 +409,6 @@
 				EE01000000000000000000B11 /* BrowserMediaProvider.swift */,
 				EE01000000000000000000B12 /* MediaCommandSender.swift */,
 				FB19F4D535C54C8A843E9381 /* NotchTypes.swift */,
-				C89AAEF6725637658FA11CB5 /* AmbientColor.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -411,7 +418,6 @@
 			children = (
 				EE01000000000000000000E0 /* AboutWindow.swift */,
 				EE01000000000000000000B6 /* VisualEffectView.swift */,
-				28CF7D0009E9937F17EEEEF3 /* MarqueeText.swift */,
 				C077CBBBF2DC20923F1BEE06 /* VolumeMixerSettingsPane.swift */,
 				EE01000000000000000000B7 /* PermissionView.swift */,
 				EE01000000000000000000B8 /* OnboardingWindow.swift */,
@@ -423,17 +429,12 @@
 				307251077338447A505A130C /* WelcomeTour.swift */,
 				ED3A034DF7D3D89F818E5984 /* MirrorView.swift */,
 				4512C512C519FBCDE1C79563 /* SettingsExtras.swift */,
+				AF3300000000000000000003 /* SettingsDemo.swift */,
 				C83C06B5855A2289411119ED /* ClipboardPanel.swift */,
 				CFC7F92EB2D778A44945D335 /* QuickPanel.swift */,
 				EE01000000000000000000F7 /* SettingsGeneralPane.swift */,
-				EE01000000000000000000F8 /* SettingsHoverPane.swift */,
-				EE01000000000000000000F9 /* SettingsWindowControlsPane.swift */,
-				EE01000000000000000000FA /* SettingsDockClickPane.swift */,
 				EE01000000000000000000FB /* SettingsDisplaysPane.swift */,
-				EE01000000000000000000FC /* SettingsFinderPane.swift */,
-				EE01000000000000000000FD /* SettingsPermissionsPane.swift */,
 				EE01000000000000000000FE /* SettingsWindowSnappingPane.swift */,
-				EE01000000000000000000FF /* SettingsNotchPane.swift */,
 				EE01000000000000000000F6 /* MouseEventCatcher.swift */,
 				5E40FF692D6549399922F7A2 /* NotchContentView.swift */,
 				MED111112222333344445557 /* MediaWidget.swift */,
@@ -507,6 +508,9 @@
 				BB010000000000000000000F /* PBXTargetDependency */,
 			);
 			name = Augment;
+			packageProductDependencies = (
+				AF1200000000000000000005 /* Sparkle */,
+			);
 			productName = Augment;
 			productReference = EE01000000000000000000BC /* Augment.app */;
 			productType = "com.apple.product-type.application";
@@ -595,6 +599,9 @@
 				Base,
 			);
 			mainGroup = AA01000000000000000000F1;
+			packageReferences = (
+				AF1200000000000000000004 /* XCRemoteSwiftPackageReference "Sparkle" */,
+			);
 			productRefGroup = AA01000000000000000000F2 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -663,7 +670,6 @@
 				BB0100000000000000000007 /* WindowDiscoveryService.swift in Sources */,
 				BB010000000000000000001A /* AXElementCoercion.swift in Sources */,
 				BB0100000000000000000008 /* VisualEffectView.swift in Sources */,
-				DDC7AFF507E0D0D6D2CF5CEA /* MarqueeText.swift in Sources */,
 				BB0100000000000000000009 /* PermissionView.swift in Sources */,
 				BB010000000000000000000A /* OnboardingWindow.swift in Sources */,
 				BB0100000000000000000012 /* DockPreviewPanelController.swift in Sources */,
@@ -677,14 +683,8 @@
 				9818B199B973AB3227754A32 /* ClipboardPanel.swift in Sources */,
 				1A557829A1233B1A66896309 /* QuickPanel.swift in Sources */,
 				BB0100000000000000000024 /* SettingsGeneralPane.swift in Sources */,
-				BB0100000000000000000025 /* SettingsHoverPane.swift in Sources */,
-				BB0100000000000000000026 /* SettingsWindowControlsPane.swift in Sources */,
-				BB0100000000000000000027 /* SettingsDockClickPane.swift in Sources */,
 				BB0100000000000000000028 /* SettingsDisplaysPane.swift in Sources */,
-				BB0100000000000000000029 /* SettingsFinderPane.swift in Sources */,
-				BB010000000000000000002A /* SettingsPermissionsPane.swift in Sources */,
 				BB010000000000000000002B /* SettingsWindowSnappingPane.swift in Sources */,
-				BB010000000000000000002C /* SettingsNotchPane.swift in Sources */,
 				BB0100000000000000000016 /* ScreenGeometry.swift in Sources */,
 				BB0100000000000000000017 /* MouseEventCatcher.swift in Sources */,
 				BB0100000000000000000018 /* FileTemplateFactory.swift in Sources */,
@@ -702,6 +702,8 @@
 				32F8FEA3E77FB676C77780B3 /* FinderServicesProvider.swift in Sources */,
 				9F5708230B809EF21C46EB51 /* AudioRouteWatcher.swift in Sources */,
 				55B828C3ED3B8CEA41D27B46 /* FinderExtensionStatus.swift in Sources */,
+				AF1100000000000000000001 /* LaunchAtLogin.swift in Sources */,
+				AF1200000000000000000001 /* UpdateService.swift in Sources */,
 				5DDF7947BCAA28AEC95E049A /* MeetingsService.swift in Sources */,
 				7C49F31B3909702F7899639F /* DisplayKeysService.swift in Sources */,
 				0A76B02B2BBA44720D885117 /* DisplayBrightnessService.swift in Sources */,
@@ -710,6 +712,11 @@
 				40143AC680A92CF29BC9AE30 /* AudioProcessMixerService.swift in Sources */,
 				2D5B490A7CE5ABA23699E118 /* VolumeMixerSettingsPane.swift in Sources */,
 				86983F25D48233F1F12A9B54 /* ClipboardHistoryService.swift in Sources */,
+				AF3300000000000000000004 /* SettingsDemo.swift in Sources */,
+				AF3300000000000000000002 /* ScreenshotTool.swift in Sources */,
+				AF2200000000000000000008 /* BrowserControlSetup.swift in Sources */,
+				AF2200000000000000000005 /* AudioActivity.swift in Sources */,
+				AF2200000000000000000002 /* MediaSourcePicker.swift in Sources */,
 				680207686D59420B9D70469A /* NotchService.swift in Sources */,
 				MED111112222333344445556 /* MediaManager.swift in Sources */,
 				BB010000000000000000001C /* MediaRemoteProvider.swift in Sources */,
@@ -721,7 +728,6 @@
 				MED111112222333344445558 /* MediaWidget.swift in Sources */,
 				5F8E6717B8D749EF8C44C12B /* NotchContentView.swift in Sources */,
 				468B4E45868D4DD295A99A4A /* NotchTypes.swift in Sources */,
-				E31BA590636557258287A190 /* AmbientColor.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -756,6 +762,7 @@
 				TT0100000000000000000002 /* FileTemplateFactoryTests.swift in Sources */,
 				TT0100000000000000000003 /* PreferenceDefaultsTests.swift in Sources */,
 				AF1090000000000000000003 /* FinderOpenShortcutService.swift in Sources */,
+				AF1100000000000000000003 /* EventTapThread.swift in Sources */,
                 AF1091000000000000000002 /* ClipboardImageStore.swift in Sources */,
 				AF1090000000000000000004 /* FinderOpenShortcutTests.swift in Sources */,
 				AD1070000000000000000013 /* DesktopWindowSession.swift in Sources */,
@@ -768,6 +775,7 @@
 				TT0100000000000000000014 /* PreferenceDefaults.swift in Sources */,
 				TT0100000000000000000015 /* SharedPreferences.swift in Sources */,
 				TT0100000000000000000016 /* WindowSnappingService.swift in Sources */,
+				AF2200000000000000000003 /* MediaSourcePicker.swift in Sources */,
 				TT0100000000000000000017 /* ScreenGeometry.swift in Sources */,
 				TT0100000000000000000018 /* AXElementCoercion.swift in Sources */,
 			);
@@ -919,7 +927,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEVELOPMENT_TEAM = LUPJND3R24;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -930,7 +938,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.9;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anilipeksumer.augment;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -948,7 +956,7 @@
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEVELOPMENT_TEAM = LUPJND3R24;
 				ENABLE_APP_SANDBOX = NO;
 				ENABLE_HARDENED_RUNTIME = YES;
@@ -959,7 +967,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.9;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anilipeksumer.augment;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -972,7 +980,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = AugmentFinder/AugmentFinder.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEVELOPMENT_TEAM = LUPJND3R24;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -982,7 +990,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.9;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anilipeksumer.augment.findersync;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -997,7 +1005,7 @@
 			buildSettings = {
 				CODE_SIGN_ENTITLEMENTS = AugmentFinder/AugmentFinder.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEVELOPMENT_TEAM = LUPJND3R24;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1007,7 +1015,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.9;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anilipeksumer.augment.findersync;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1023,7 +1031,7 @@
 				CODE_SIGN_ALLOW_ENTITLEMENTS_MODIFICATION = YES;
 				CODE_SIGN_ENTITLEMENTS = AugmentQL/AugmentQL.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEVELOPMENT_TEAM = LUPJND3R24;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1033,7 +1041,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.9;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anilipeksumer.augment.quicklook;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1049,7 +1057,7 @@
 				CODE_SIGN_ALLOW_ENTITLEMENTS_MODIFICATION = YES;
 				CODE_SIGN_ENTITLEMENTS = AugmentQL/AugmentQL.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEVELOPMENT_TEAM = LUPJND3R24;
 				ENABLE_HARDENED_RUNTIME = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -1059,7 +1067,7 @@
 					"@executable_path/../Frameworks",
 					"@executable_path/../../../../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.9;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anilipeksumer.augment.quicklook;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1073,7 +1081,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEVELOPMENT_TEAM = LUPJND3R24;
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1081,7 +1089,7 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.9;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anilipeksumer.augment.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1095,7 +1103,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 12;
+				CURRENT_PROJECT_VERSION = 13;
 				DEVELOPMENT_TEAM = LUPJND3R24;
 				GENERATE_INFOPLIST_FILE = YES;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -1103,7 +1111,7 @@
 					"@executable_path/../Frameworks",
 					"@loader_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.9;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.anilipeksumer.augment.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SKIP_INSTALL = YES;
@@ -1162,6 +1170,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		AF1200000000000000000004 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.11.2;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		AF1200000000000000000005 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = AF1200000000000000000004 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = AA01000000000000000000F0 /* Project object */;
 }

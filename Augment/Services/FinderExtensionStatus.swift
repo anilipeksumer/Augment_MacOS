@@ -27,7 +27,6 @@ enum FinderExtensionStatus {
         alert.informativeText = Localizer.string("finderext.alert_body")
         alert.addButton(withTitle: Localizer.string("finderext.enable"))
         alert.addButton(withTitle: Localizer.string("finderext.later"))
-        NSApp.activate(ignoringOtherApps: true)
-        if alert.runModal() == .alertFirstButtonReturn { openSettings() }
+        alert.present { if $0 { openSettings() } }
     }
 }

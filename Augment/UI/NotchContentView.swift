@@ -2,23 +2,117 @@ import Quartz
 import QuickLookThumbnailing
 import SwiftUI
 
+/// The hardware notch's outline: flush with the top of the screen, curving
+/// outward at the shoulders and rounded at the bottom.
+struct NotchShape: Shape {
+    var shoulder: CGFloat
+    var corner: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(shoulder, corner) }
+        set { shoulder = newValue.first; corner = newValue.second }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        let s = max(0, min(shoulder, rect.width / 4, rect.height / 2))
+        let c = max(0, min(corner, rect.width / 2 - s, rect.height - s))
+        let left = rect.minX + s, right = rect.maxX - s
+        var p = Path()
+        p.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        p.addQuadCurve(to: CGPoint(x: left, y: rect.minY + s), control: CGPoint(x: left, y: rect.minY))
+        p.addLine(to: CGPoint(x: left, y: rect.maxY - c))
+        p.addArc(tangent1End: CGPoint(x: left, y: rect.maxY), tangent2End: CGPoint(x: left + c, y: rect.maxY), radius: c)
+        p.addLine(to: CGPoint(x: right - c, y: rect.maxY))
+        p.addArc(tangent1End: CGPoint(x: right, y: rect.maxY), tangent2End: CGPoint(x: right, y: rect.maxY - c), radius: c)
+        p.addLine(to: CGPoint(x: right, y: rect.minY + s))
+        p.addQuadCurve(to: CGPoint(x: rect.maxX, y: rect.minY), control: CGPoint(x: right, y: rect.minY))
+        p.closeSubpath()
+        return p
+    }
+}
+
+/// The notch's own surface. It starts as the black of the hardware and, as it
+/// opens, turns into dark glass towards the bottom, so the two read as one piece.
+private struct NotchSurface: View {
+    let shape: NotchShape
+    let isOpen: Bool
+    /// The part beside the real notch, which has to stay black.
+    let solidHeight: CGFloat
+    let glass: Bool
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    private var isGlass: Bool { glass && isOpen && !reduceTransparency }
+
+    var body: some View {
+        ZStack {
+            if isGlass { material.transition(.opacity) }
+            GeometryReader { geo in
+                let solid = min(0.5, (solidHeight + 6) / max(geo.size.height, 1))
+                shape.fill(LinearGradient(stops: [
+                    .init(color: .black, location: 0),
+                    .init(color: .black, location: solid),
+                    .init(color: .black.opacity(isGlass ? 0.74 : 1), location: min(1, solid + 0.28)),
+                    .init(color: .black.opacity(isGlass ? 0.5 : 1), location: 1),
+                ], startPoint: .top, endPoint: .bottom))
+            }
+            // Light catching the lower rim, as on system glass.
+            shape.stroke(LinearGradient(stops: [
+                .init(color: .clear, location: 0.3),
+                .init(color: .white.opacity(isGlass ? 0.3 : 0), location: 1),
+            ], startPoint: .top, endPoint: .bottom), lineWidth: 1.5)
+        }
+        .background {
+            if isOpen && !isGlass { shape.fill(.black).shadow(color: .black.opacity(0.3), radius: 14, y: 6) }
+        }
+    }
+
+    @ViewBuilder
+    private var material: some View {
+        if #available(macOS 26.0, *) {
+            Color.clear.glassEffect(.regular.tint(.black.opacity(0.3)), in: shape)
+                .environment(\.colorScheme, .dark)
+        } else {
+            VisualEffectView(material: .hudWindow, blendingMode: .behindWindow)
+                .environment(\.colorScheme, .dark)
+                .clipShape(shape)
+        }
+    }
+}
+
+/// Cards inside the notch: a faint fill with a lit upper edge.
+private struct NotchCard: View {
+    var radius: CGFloat = 16
+    var opacity = 0.08
+
+    var body: some View {
+        RoundedRectangle(cornerRadius: radius, style: .continuous)
+            .fill(.white.opacity(opacity))
+            .overlay(
+                RoundedRectangle(cornerRadius: radius, style: .continuous)
+                    .strokeBorder(LinearGradient(colors: [.white.opacity(0.2), .white.opacity(0.03)],
+                                                 startPoint: .top, endPoint: .bottom), lineWidth: 0.75)
+            )
+    }
+}
+
 struct NotchContentView: View {
     @ObservedObject var viewModel: NotchViewModel
     @ObservedObject private var caffeinate = CaffeinateService.shared
     let notchRect: CGRect
     let hasNotch: Bool
 
-    @State private var hoverTask: Task<Void, Never>?
     @State private var isDraggingOver = false
-    @State private var pulseScale: CGFloat = 1.0
     @ObservedObject private var clipboardHistory = ClipboardHistoryService.shared
     @ObservedObject private var controls = SystemControlsService.shared
     @ObservedObject private var preview = ShelfPreview.shared
+    @ObservedObject private var preferences = SharedPreferences.shared
 
     private var isOpen: Bool { viewModel.isExpanded || isDraggingOver }
-    private var isPlaying: Bool { viewModel.mediaInfo?.isPlaying == true }
-    private let expandedWidth: CGFloat = 400
-    private let expandedCornerRadius: CGFloat = 24
+    static let expandedWidth: CGFloat = 400
+    static let windowWidth: CGFloat = 480
+    /// The outward curve that joins the open notch to the screen edge.
+    private static let shoulder: CGFloat = 10
+    private var openWidth: CGFloat { Self.expandedWidth + Self.shoulder * 2 }
 
     private var expandedHeight: CGFloat {
         if isDraggingOver && !viewModel.isExpanded {
@@ -34,10 +128,10 @@ struct NotchContentView: View {
             if let info = viewModel.mediaInfo {
                 var textAndControlsHeight: CGFloat = 34
                 if let duration = info.duration, duration > 0 {
-                    textAndControlsHeight += 20
+                    textAndControlsHeight += 31
                 }
                 if viewModel.mediaControlsEnabled {
-                    textAndControlsHeight += 36
+                    textAndControlsHeight += 45
                 }
                 mediaHeight = max(mediaHeight, textAndControlsHeight)
             }
@@ -69,14 +163,20 @@ struct NotchContentView: View {
     var body: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                notchShape
-                    .fill(Color.black.opacity((!isOpen && hasNotch) ? 0 : 1))
-                    .overlay(ambientWash)
-                    .overlay(glassHighlight)
+                NotchSurface(shape: notchShape, isOpen: isOpen, solidHeight: notchRect.height,
+                             glass: preferences.notchGlassEnabled)
+                    .overlay(alignment: .top) {
+                        // Laid out once at full size and revealed as the shape
+                        // grows, instead of being re-laid out on every frame.
+                        if isOpen {
+                            expandedLayout
+                                .frame(width: Self.expandedWidth, height: expandedHeight)
+                                .transition(.opacity)
+                        }
+                    }
+                    .clipShape(notchShape)
                     .overlay(dragOverlay)
-                    .shadow(color: shadowColor, radius: isOpen ? 24 : 0, y: isOpen ? 10 : 0)
-                    .frame(width: isOpen ? expandedWidth : notchRect.width)
-                    .animation(.interpolatingSpring(stiffness: 340, damping: 30), value: isOpen)
+                    .frame(width: isOpen ? openWidth : notchRect.width)
 
                 if !isOpen, let arrival = viewModel.screenshotArrival {
                     HStack(spacing: 4) {
@@ -87,8 +187,6 @@ struct NotchContentView: View {
                     .padding(.horizontal, 8)
                     .frame(height: max(22, notchRect.height - 4))
                     .background(.black, in: Capsule())
-                    .overlay(Capsule().strokeBorder(.mint.opacity(0.4), lineWidth: 1))
-                    .shadow(color: .mint.opacity(0.25), radius: 5)
                     .offset(x: notchRect.width / 2 + 26, y: 2)
                     .id(arrival)
                     .transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .leading)))
@@ -96,24 +194,35 @@ struct NotchContentView: View {
                     .accessibilityLabel(Localizer.string("clip.screenshot"))
                 }
 
-                if isOpen {
-                    expandedLayout
-                        .frame(width: expandedWidth)
-                        .transition(
-                            .opacity.combined(with: .scale(scale: 0.94, anchor: .top))
-                        )
+                if !isOpen, let power = viewModel.powerBadge {
+                    HStack(spacing: 5) {
+                        Image(systemName: power.kind == .connected ? "bolt.fill" : power.kind == .low ? "battery.25percent" : "powerplug")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(power.kind == .connected ? Color.green : power.kind == .low ? .red : .white)
+                        Text("\(power.level)%").font(.system(size: 12, weight: .semibold).monospacedDigit())
+                    }
+                    .foregroundStyle(.white)
+                    .fixedSize()
+                    .padding(.horizontal, 9)
+                    .frame(height: max(22, notchRect.height - 4))
+                    .background(.black, in: Capsule())
+                    // Right edge stays 8 pt from the notch, however wide the number is.
+                    .frame(width: 100, alignment: .trailing)
+                    .offset(x: -(notchRect.width / 2 + 58), y: 2)
+                    .transition(.opacity.combined(with: .scale(scale: 0.6, anchor: .trailing)))
+                    .allowsHitTesting(false)
+                    .accessibilityElement(children: .combine)
                 }
+
             }
             // The hit area for hover is slightly wider than the notch for reliability
             .frame(
-                width: isOpen ? expandedWidth : notchRect.width + 60,
+                width: isOpen ? openWidth : notchRect.width + 60,
                 height: isOpen ? expandedHeight : notchRect.height
             )
             .contentShape(Rectangle())
-            .onHover { hovering in
-                DispatchQueue.main.async {
-                    handleHover(hovering)
-                }
+            .onHover { _ in
+                DispatchQueue.main.async { viewModel.pointerChanged?() }
             }
             .coordinateSpace(name: "notchDrop")
             .onPreferenceChange(DropZoneFramesKey.self) { dropZoneFrames = $0 }
@@ -129,90 +238,24 @@ struct NotchContentView: View {
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity)
-        .animation(.interpolatingSpring(stiffness: 300, damping: 28), value: expandedHeight)
+        .animation(NotchMotion.open, value: expandedHeight)
+        .animation(NotchMotion.open, value: isDraggingOver)
+        .onAppear { viewModel.openSize = CGSize(width: openWidth, height: expandedHeight) }
+        .onChange(of: expandedHeight) { viewModel.openSize = CGSize(width: openWidth, height: $0) }
+        .onChange(of: isDraggingOver) { viewModel.isDropTargeted = $0 }
     }
 
     // MARK: - Shape & materials
 
-    private var notchShape: some InsettableShape {
-        RoundedRectangle(
-            cornerRadius: isOpen ? expandedCornerRadius : notchRect.height / 2,
-            style: .continuous
-        )
-    }
-
-    /// A soft, low-opacity radial wash of the current artwork's ambient
-    /// color — the same trick real "Now Playing" surfaces use so the panel
-    /// never feels like a flat black rectangle.
-    private var ambientWash: some View {
-        Group {
-            if isOpen && viewModel.showMusic && viewModel.mediaInfo != nil {
-                notchShape
-                    .fill(
-                        RadialGradient(
-                            colors: [viewModel.ambientColor.opacity(0.35), .clear],
-                            center: .topLeading,
-                            startRadius: 0,
-                            endRadius: 260
-                        )
-                    )
-                    .blendMode(.plusLighter)
-            }
-        }
-    }
-
-    /// Thin inner top edge highlight, the way glassy macOS surfaces catch
-    /// light along their top border.
-    private var glassHighlight: some View {
-        notchShape
-            .strokeBorder(
-                LinearGradient(
-                    colors: [.white.opacity(isOpen ? 0.16 : 0), .white.opacity(0)],
-                    startPoint: .top, endPoint: .bottom
-                ),
-                lineWidth: 1
-            )
+    private var notchShape: NotchShape {
+        isOpen ? NotchShape(shoulder: Self.shoulder, corner: 26)
+               : NotchShape(shoulder: 0, corner: min(10, notchRect.height / 2))
     }
 
     @ViewBuilder
     private var dragOverlay: some View {
         if isDraggingOver {
-            notchShape
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [Color.blue, Color.purple, Color.blue],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 2
-                )
-                .opacity(0.9)
-        }
-    }
-
-    private var shadowColor: Color {
-        guard isOpen else { return .clear }
-        if isPlaying && viewModel.showMusic {
-            return viewModel.ambientColor.opacity(0.45)
-        }
-        return .black.opacity(0.45)
-    }
-
-    private func handleHover(_ hovering: Bool) {
-        hoverTask?.cancel()
-        if hovering {
-            hoverTask = Task {
-                try? await Task.sleep(nanoseconds: UInt64(viewModel.hoverDelay * 1_000_000_000))
-                if !Task.isCancelled {
-                    withAnimation(.interpolatingSpring(stiffness: 340, damping: 30)) {
-                        viewModel.isExpanded = true
-                    }
-                }
-            }
-        } else {
-            withAnimation(.interpolatingSpring(stiffness: 340, damping: 32)) {
-                viewModel.isExpanded = false
-            }
+            notchShape.stroke(Color.accentColor, lineWidth: 2)
         }
     }
 
@@ -321,7 +364,7 @@ struct NotchContentView: View {
         }
         .padding(.horizontal, 10)
         .frame(height: Self.meetingRowHeight)
-        .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Color.white.opacity(viewModel.meetingIsAlert ? 0.14 : 0.07)))
+        .background(NotchCard(radius: 12, opacity: viewModel.meetingIsAlert ? 0.14 : 0.07))
     }
 
     static func meetingTime(_ meeting: UpcomingEvent) -> String {
@@ -388,7 +431,7 @@ struct NotchContentView: View {
         .menuIndicator(.hidden)
         .fixedSize()
     }
-    static let controlRowHeight: CGFloat = 38
+    static let controlRowHeight: CGFloat = 32
 
     private var availableTabs: [NotchLowerTab] {
         var tabs: [NotchLowerTab] = []
@@ -560,16 +603,7 @@ struct NotchContentView: View {
     /// Inner surfaces: a lighter, glassy card on the black shell.
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(.white.opacity(0.08))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .strokeBorder(
-                            LinearGradient(colors: [.white.opacity(0.14), .white.opacity(0.03)],
-                                           startPoint: .top, endPoint: .bottom),
-                            lineWidth: 1
-                        )
-                )
+            NotchCard()
             content()
         }
     }
@@ -710,14 +744,9 @@ struct NotchContentView: View {
             .padding(.horizontal, 12)
             .frame(height: Self.controlRowHeight)
             .background(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(caffeinate.isActive ? Color.orange : Color.white.opacity(0.1))
+                Capsule().fill(caffeinate.isActive ? Color.orange : Color.white.opacity(0.1))
             )
-            .overlay(
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Color.white.opacity(caffeinate.isActive ? 0 : 0.1), lineWidth: 1)
-            )
-            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .contentShape(Capsule())
             .animation(.easeInOut(duration: 0.18), value: caffeinate.isActive)
         }
         .buttonStyle(.plain)
@@ -780,24 +809,23 @@ struct NotchContentView: View {
     private var batteryGauge: some View {
         HStack(spacing: 8) {
             Text("\(viewModel.battery?.level ?? 0)%")
-                .font(.system(size: 13, weight: .bold).monospacedDigit())
+                .font(.system(size: 12, weight: .semibold).monospacedDigit())
                 .foregroundStyle(.white)
-                .frame(minWidth: 40, alignment: .trailing)
 
             ZStack(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 3)
-                    .stroke(.white.opacity(0.4), lineWidth: 1.5)
-                    .frame(width: 28, height: 14)
+                RoundedRectangle(cornerRadius: 3.5)
+                    .stroke(.white.opacity(0.4), lineWidth: 1)
+                    .frame(width: 26, height: 12)
 
                 RoundedRectangle(cornerRadius: 1.5)
                     .fill(batteryColor(viewModel.battery))
-                    .frame(width: CGFloat(max(2, viewModel.battery?.level ?? 0)) / 100 * 24, height: 10)
+                    .frame(width: CGFloat(max(2, viewModel.battery?.level ?? 0)) / 100 * 22, height: 8)
                     .padding(.leading, 2)
 
                 Capsule()
                     .fill(.white.opacity(0.4))
-                    .frame(width: 2, height: 6)
-                    .offset(x: 29.5)
+                    .frame(width: 2, height: 5)
+                    .offset(x: 27.5)
             }
 
             if viewModel.battery?.isCharging == true {
@@ -822,8 +850,7 @@ struct NotchContentView: View {
         guard let info = info else { return .gray }
         if info.isCharging { return .green }
         if info.level < 20 { return .red }
-        if info.level < 40 { return .orange }
-        return .green
+        return .white
     }
 
     @ViewBuilder
@@ -884,12 +911,11 @@ struct NotchContentView: View {
     private var filesCard: some View {
         VStack(spacing: 0) {
             ZStack {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(.white.opacity(isDraggingOver ? 0.18 : 0.1))
+                NotchCard(opacity: isDraggingOver ? 0.18 : 0.08)
                     .overlay(
                         RoundedRectangle(cornerRadius: 16, style: .continuous)
                             .strokeBorder(
-                                isDraggingOver ? Color.accentColor : Color.white.opacity(0.06),
+                                isDraggingOver ? Color.accentColor : Color.clear,
                                 style: StrokeStyle(
                                     lineWidth: isDraggingOver ? 2 : 1,
                                     dash: isDraggingOver ? [7, 5] : []

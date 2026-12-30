@@ -9,6 +9,10 @@
 </p>
 
 <p align="center">
+  <a href="https://augment.ipeksumer.com"><b>See it in action at augment.ipeksumer.com</b></a>
+</p>
+
+<p align="center">
   <a href="https://github.com/anilipeksumer/Augment_MacOS/releases/latest"><img alt="Download for macOS" src="https://img.shields.io/badge/Download_for_macOS-000000?style=for-the-badge&logo=apple&logoColor=white"></a>
 </p>
 
@@ -28,17 +32,19 @@ The notch, the menu bar, the Dock, your windows and Finder — the everyday plac
 
 - **Native, not bolted on.** Glass panels, System Settings–style preferences, light and dark mode.
 - **Off until you want it.** Every feature starts switched off; a permission is asked for only when a feature needs it.
-- **Private.** No accounts, no analytics — everything happens on your Mac.
+- **Private.** No accounts, no analytics. Augment goes online only for cover art and updates, and you can switch update checks off.
+- **Always current.** New versions are verified and installed with one click.
 
 ## The notch, put to work
 
 Move the pointer to the notch and it opens into a small control center.
 
-- **Now Playing** for Music, Spotify and browser media, tinted by the artwork.
+- **Now Playing** for the players and browsers you allow, one by one.
 - **File shelf** with real thumbnails and Quick Look — drop files on the notch to keep them, **AirDrop** them or **zip** them.
 - **Clipboard, Note and Pomodoro** a click away, plus a **Mirror** to check yourself before a call.
 - **Upcoming meeting** with a **Join** button, five minutes before it starts.
 - **Screenshots** land on the shelf automatically, with a small arrival animation beside the closed notch.
+- A brief **battery notice** beside the notch when you plug in, unplug or run low.
 - Brightness, volume and **Keep Awake** at the bottom.
 
 <table>
@@ -66,9 +72,14 @@ Click Augment in the menu bar:
 - **Show Desktop** — enable it in Settings → Windows, then press ⌘D, Option-click Augment in the menu bar, or use the desktop icon beside Settings in the quick panel. Minimizes open windows to the Dock, including windows opened after an earlier press. Restores those windows only when the desktop is clear. Requires Accessibility.
 
 - **Dock previews** — hover an icon to see its windows, minimized ones included; close, minimize or zoom right there.
-- **⌥Tab switcher** with live thumbnails of every window and every open app.
-- **Snap** windows with ⌘ + arrow keys, or pick a layout with ⌃⌥Space.
-- **Click to minimize** from the Dock, and keep the Dock on the screen you choose.
+- **⌥Tab switcher** with live thumbnails of every window and every open app. Press **W**, **M** or **H** to close, minimize or hide the selected one, or just click it.
+- **Snap** windows with ⌘ + arrow keys; press again for two thirds and one third. Pick a layout with ⌃⌥Space.
+- **Quarters, thirds and other displays** — optional shortcuts: ⌃⌥ U I J K, ⌃⌥ D F G and ⌃⌥⌘ ← →.
+- **Click to minimize** from the Dock, **scroll on an icon** to show or hide its app, and keep the Dock on the screen you choose.
+
+## Screenshots
+
+- **Freeze and draw** — turn it on in Settings → Screenshot, then press ⌃⌥S. The screen stops, menus and videos included; select an area or click a window, draw with a pen, highlighter, arrow or rectangle, blur what others shouldn't see, or copy the text in the picture. ⏎ copies, ⌘S saves. Prefer a live screen while selecting? Switch **Freeze the screen** off. Requires Screen Recording.
 
 ## Finder
 
@@ -88,7 +99,7 @@ Click Augment in the menu bar:
 - **Day and night brightness** that fades on schedule.
 - **Keep Awake** like Amphetamine: for a while, while certain apps are open, on power, or until a download finishes — even with the lid closed on power.
 - **Pause music when headphones are removed**, even while the mixer is in use.
-- **Clipboard history** with search, pins and image thumbnails — ⇧⌘V. New screenshots saved by macOS join the history too, and remain available after the original file is deleted.
+- **Clipboard history** with search, pins and image thumbnails — ⇧⌘V. New screenshots saved by macOS join the history too, and remain available after the original file is deleted. Copies that password managers mark as private are never saved, and you can exclude whole apps.
 
 <details>
 <summary><b>All features</b></summary>
@@ -100,10 +111,11 @@ Click Augment in the menu bar:
 | Displays | Native / DDC/CI / software brightness, brightness & volume keys on monitors, on-screen level indicator, day/night schedule |
 | Sound | Volume mixer (macOS 14.2+), per-app output device, pause on headphone removal |
 | Keep Awake | Manual, timed, while apps run, on power, while downloading; display may sleep; lid closed on power |
-| Dock | Window previews (incl. minimized), window controls, click to minimize, Dock lock to a screen |
-| Windows | ⌥Tab switcher, ⌘-arrow snapping, layout picker |
+| Dock | Window previews (incl. minimized), window controls, click to minimize, scroll to show or hide, Dock lock to a screen |
+| Windows | ⌥Tab switcher with close / minimize / hide, ⌘-arrow snapping with size cycling, quarters & thirds, move between displays, layout picker |
 | Finder | Enter modes, Backspace / empty-space double-click to go up, middle-click new tabs, F2 rename, paste images as PNG, file templates, Copy Path, Open in Terminal, Cut & Paste with undo, folder Quick Look |
-| Clipboard | Text, files, images and screenshots; search, pins, ⌘1–⌘9 |
+| Screenshots | Freeze or live selection, window pick, pen / highlighter / arrow / rectangle / blur, text recognition, copy or save |
+| Clipboard | Text, files, images and screenshots; search, pins, ⌘1–⌘9; skips private copies and excluded apps |
 
 </details>
 

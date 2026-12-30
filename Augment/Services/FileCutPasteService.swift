@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import CoreGraphics
 import Foundation
 
@@ -50,7 +51,7 @@ final class FileCutPasteService {
         if let tap = eventTap {
             CGEvent.tapEnable(tap: tap, enable: false)
             if let src = runLoopSource {
-                CFRunLoopRemoveSource(CFRunLoopGetMain(), src, .commonModes)
+                EventTapThread.shared.remove(src)
             }
         }
         eventTap = nil
@@ -74,7 +75,9 @@ final class FileCutPasteService {
             callback: { proxy, type, event, refcon -> Unmanaged<CGEvent>? in
                 guard let refcon else { return Unmanaged.passUnretained(event) }
                 let service = Unmanaged<FileCutPasteService>.fromOpaque(refcon).takeUnretainedValue()
-                return service.handleEvent(type: type, event: event)
+                return MainActorTap.deliver(type, event, relevant: service.isRelevant(type, event)) {
+                    service.handleEvent(type: type, event: event)
+                }
             },
             userInfo: refcon
         ) else {
@@ -85,9 +88,15 @@ final class FileCutPasteService {
         eventTap = tap
         let source = CFMachPortCreateRunLoopSource(nil, tap, 0)
         runLoopSource = source
-        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        if let source { EventTapThread.shared.add(source) }
         CGEvent.tapEnable(tap: tap, enable: true)
         isRunning = true
+    }
+
+    nonisolated private func isRelevant(_ type: CGEventType, _ event: CGEvent) -> Bool {
+        let flags = event.flags.intersection(MainActorTap.modifiers)
+        let isEscape = flags.isEmpty && event.getIntegerValueField(.keyboardEventKeycode) == 53
+        return (flags == .maskCommand || isEscape) && MainActorTap.finderIsFrontmost
     }
 
     private func handleEvent(type: CGEventType, event: CGEvent) -> Unmanaged<CGEvent>? {
@@ -97,7 +106,8 @@ final class FileCutPasteService {
         }
         guard type == .keyDown else { return Unmanaged.passUnretained(event) }
 
-        guard NSWorkspace.shared.frontmostApplication?.bundleIdentifier == Self.finderBundleID else {
+        guard let finder = NSWorkspace.shared.frontmostApplication,
+              finder.bundleIdentifier == Self.finderBundleID else {
             return Unmanaged.passUnretained(event)
         }
 
@@ -116,6 +126,12 @@ final class FileCutPasteService {
         }
 
         guard flags == .maskCommand else { return Unmanaged.passUnretained(event) }
+
+        // Renaming a file or typing in search: these keys edit text there.
+        if [Self.cutKeyCode, Self.pasteKeyCode, Self.undoKeyCode].contains(keyCode),
+           Self.isEditingText(pid: finder.processIdentifier) {
+            return Unmanaged.passUnretained(event)
+        }
 
         switch keyCode {
         case Self.cutKeyCode:
@@ -149,6 +165,17 @@ final class FileCutPasteService {
     private var canUndoLastMove: Bool {
         guard let lastMove, Date().timeIntervalSince(lastMove.date) < Self.undoWindow else { return false }
         return lastMove.moves.contains { FileManager.default.fileExists(atPath: $0.to.path) }
+    }
+
+    private static func isEditingText(pid: pid_t) -> Bool {
+        let app = AXUIElementCreateApplication(pid)
+        guard let focused = AXElementCoercion.element(
+            FinderOpenShortcutService.attribute(app, kAXFocusedUIElementAttribute)) else { return false }
+        return isTextRole(FinderOpenShortcutService.attribute(focused, kAXRoleAttribute) as? String)
+    }
+
+    static func isTextRole(_ role: String?) -> Bool {
+        role.map { [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains($0) } ?? false
     }
 
     // MARK: - Cut / paste
@@ -259,7 +286,7 @@ final class FileCutPasteService {
     }
 
     private func selectInFinder(_ urls: [URL]) {
-        let list = urls.map { "POSIX file \"\($0.path.replacingOccurrences(of: "\"", with: "\\\""))\"" }.joined(separator: ", ")
+        let list = urls.map { "POSIX file \"\($0.path.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\""))\"" }.joined(separator: ", ")
         Self.runAppleScriptAsync("tell application \"Finder\" to select {\(list)}") { _ in }
     }
 

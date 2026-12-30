@@ -43,15 +43,45 @@ enum MediaScriptRunner {
     }
 }
 
+/// Reading a player needs macOS's Automation consent for that app. Background
+/// reads never trigger the prompt; Settings → Notch offers a button per app.
+enum MediaAccess {
+    static let playerIDs = ["com.spotify.client", "com.apple.Music", "org.videolan.vlc", "com.colliderli.iina"]
+
+    static func isAllowed(_ bundleID: String) -> Bool {
+        MediaInfoFactory.isAppRunning(bundleID: bundleID)
+            && FeaturePermission.automation(bundleID: bundleID).isGranted
+    }
+
+    /// Running players and browsers Augment may not read yet.
+    static func runningWithoutAccess() -> [String] {
+        (playerIDs + BrowserMediaProvider.bundleIDs).filter {
+            MediaInfoFactory.isAppRunning(bundleID: $0) && !FeaturePermission.automation(bundleID: $0).isGranted
+        }
+    }
+}
+
 enum MediaInfoFactory {
+    private static let lock = NSLock()
+    private static var names: [String: String] = [:]
+    private static var icons: [String: NSImage] = [:]
+
     static func displayName(forBundleID id: String) -> String? {
+        lock.lock(); defer { lock.unlock() }
+        if let name = names[id] { return name }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
-        return FileManager.default.displayName(atPath: url.path)
+        let name = FileManager.default.displayName(atPath: url.path)
+        names[id] = name
+        return name
     }
 
     static func icon(forBundleID id: String) -> NSImage? {
+        lock.lock(); defer { lock.unlock() }
+        if let icon = icons[id] { return icon }
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return nil }
-        return NSWorkspace.shared.icon(forFile: url.path)
+        let icon = NSWorkspace.shared.icon(forFile: url.path)
+        icons[id] = icon
+        return icon
     }
 
     static func make(

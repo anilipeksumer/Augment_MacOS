@@ -13,7 +13,6 @@ final class WelcomeTourController: NSWindowController, NSWindowDelegate {
 
     static func show(onFinish: @escaping () -> Void) {
         if shared == nil { shared = WelcomeTourController(onFinish: onFinish) }
-        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         shared?.window?.center()
         shared?.window?.makeKeyAndOrderFront(nil)
@@ -41,9 +40,6 @@ final class WelcomeTourController: NSWindowController, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         Self.shared = nil
-        if !NSApp.windows.contains(where: { $0.isVisible && $0 != window && $0.className != "NSStatusBarWindow" }) {
-            NSApp.setActivationPolicy(.accessory)
-        }
     }
 }
 

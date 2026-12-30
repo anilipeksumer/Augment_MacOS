@@ -14,7 +14,7 @@ struct MediaWidget: View {
 
     // Timer to locally interpolate elapsed time so we don't have to poll too aggressively
     @State private var localElapsedTime: Double = 0
-    let timer = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
+    @State private var timer = Timer.publish(every: 1.0, on: .main, in: .common).autoconnect()
 
     var body: some View {
         HStack(spacing: 14) {
@@ -24,17 +24,16 @@ struct MediaWidget: View {
             VStack(alignment: .leading, spacing: 7) {
                 HStack(alignment: .top) {
                     VStack(alignment: .leading, spacing: 2) {
-                        MarqueeText(
-                            text: viewModel.mediaInfo?.title ?? "No Media",
-                            font: .system(size: 14, weight: .semibold),
-                            color: .white
-                        )
+                        Text(viewModel.mediaInfo?.title ?? "No Media")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .help(viewModel.mediaInfo?.title ?? "")
 
-                        MarqueeText(
-                            text: viewModel.mediaInfo?.artist ?? (viewModel.mediaInfo?.appName ?? "Ready"),
-                            font: .system(size: 11, weight: .regular),
-                            color: .white.opacity(0.6)
-                        )
+                        Text(viewModel.mediaInfo?.artist ?? (viewModel.mediaInfo?.appName ?? "Ready"))
+                            .font(.system(size: 11, weight: .regular))
+                            .foregroundStyle(.white.opacity(0.6))
+                            .lineLimit(1)
                     }
 
                     Spacer(minLength: 8)
@@ -57,8 +56,11 @@ struct MediaWidget: View {
                 }
 
                 if viewModel.mediaControlsEnabled && viewModel.mediaInfo != nil {
-                    controlsRow
-                        .padding(.top, 2)
+                    if needsBrowserSetup {
+                        browserSetupButton.padding(.top, 2)
+                    } else {
+                        controlsRow.padding(.top, 2)
+                    }
                 }
             }
         }
@@ -88,7 +90,7 @@ struct MediaWidget: View {
     private var albumArt: some View {
         ZStack(alignment: .bottomTrailing) {
             ZStack {
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .fill(Color.white.opacity(0.08))
 
                 if viewModel.showAlbumArt, let art = viewModel.mediaInfo?.albumArt {
@@ -96,7 +98,7 @@ struct MediaWidget: View {
                         .resizable()
                         .aspectRatio(contentMode: .fill)
                         .frame(width: 72, height: 72)
-                        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                 } else {
                     Image(systemName: "music.note")
                         .font(.system(size: 28))
@@ -105,17 +107,11 @@ struct MediaWidget: View {
             }
             .frame(width: 72, height: 72)
             .overlay(
-                RoundedRectangle(cornerRadius: 15, style: .continuous)
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
                     .strokeBorder(.white.opacity(0.1), lineWidth: 1)
-            )
-            .shadow(
-                color: (viewModel.mediaInfo?.isPlaying == true)
-                    ? viewModel.ambientColor.opacity(0.55) : .black.opacity(0.3),
-                radius: (viewModel.mediaInfo?.isPlaying == true) ? 14 : 8, x: 0, y: 4
             )
             .scaleEffect(isHoveringArt ? 1.04 : 1.0)
             .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isHoveringArt)
-            .animation(.easeInOut(duration: 0.5), value: viewModel.ambientColor)
             .onHover { hovering in
                 isHoveringArt = hovering
             }
@@ -202,13 +198,7 @@ struct MediaWidget: View {
                         .fill(Color.white.opacity(0.12))
 
                     Capsule()
-                        .fill(
-                            LinearGradient(
-                                colors: [viewModel.ambientColor, viewModel.ambientColor.opacity(0.6)],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        )
+                        .fill(Color.white.opacity(0.85))
                         .frame(width: geo.size.width * CGFloat(progress))
                 }
                 // Thicken visually on hover without changing layout — a
@@ -242,7 +232,6 @@ struct MediaWidget: View {
             }
             .frame(height: 10)
             .animation(.easeOut(duration: 0.15), value: isHoveringProgress)
-            .animation(.easeInOut(duration: 0.5), value: viewModel.ambientColor)
 
             HStack {
                 Text(formatTime(localElapsedTime))
@@ -255,6 +244,27 @@ struct MediaWidget: View {
     }
 
     // MARK: - Controls
+
+    /// The browser can't be told apart from the other player yet.
+    private var needsBrowserSetup: Bool {
+        viewModel.mediaInfo?.isJSDisabled == true && viewModel.availableSources.count > 1
+    }
+
+    private var browserSetupButton: some View {
+        Button {
+            if let id = viewModel.mediaInfo?.appBundleID { BrowserControlSetup.run(bundleID: id) }
+        } label: {
+            Text(String(format: Localizer.string("browser.button"), viewModel.mediaInfo?.appName ?? "Web"))
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 12)
+                .frame(height: 28)
+                .background(Capsule().fill(Color.white.opacity(0.14)))
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
+    }
 
     private var controlsRow: some View {
         HStack(spacing: 18) {
@@ -271,19 +281,18 @@ struct MediaWidget: View {
                 viewModel.mediaCommand("playpause")
             } label: {
                 Image(systemName: (viewModel.mediaInfo?.isPlaying == true) ? "pause.fill" : "play.fill")
-                    .font(.system(size: 17))
+                    .font(.system(size: 22))
                     .foregroundStyle(.white)
-                    .frame(width: 34, height: 34)
+                    .frame(width: 36, height: 36)
                     .background(
                         Circle()
-                            .fill(isHoveringPlay ? viewModel.ambientColor.opacity(0.9) : viewModel.ambientColor.opacity(0.7))
+                            .fill(Color.white.opacity(isHoveringPlay ? 0.16 : 0))
                     )
                     .scaleEffect(isHoveringPlay ? 1.06 : 1.0)
             }
             .buttonStyle(.plain)
             .onHover { isHoveringPlay = $0 }
             .animation(.spring(response: 0.25, dampingFraction: 0.6), value: isHoveringPlay)
-            .animation(.easeInOut(duration: 0.5), value: viewModel.ambientColor)
 
             controlButton(system: "goforward.10", size: 13, isHovering: $isHoveringSeekNext) {
                 viewModel.mediaCommand("seek_forward")

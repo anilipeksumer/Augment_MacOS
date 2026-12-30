@@ -12,10 +12,12 @@ enum MediaCommandSender {
         bundleID: String?,
         fallbackAppName: String?,
         currentMedia: MediaInfo?,
+        isOnlySource: Bool,
         completion: @escaping () -> Void
     ) {
         commandQueue.async {
-            sendCommandSync(command, bundleID: bundleID, fallbackAppName: fallbackAppName, currentMedia: currentMedia)
+            sendCommandSync(command, bundleID: bundleID, fallbackAppName: fallbackAppName,
+                            currentMedia: currentMedia, isOnlySource: isOnlySource)
             DispatchQueue.main.async(execute: completion)
         }
     }
@@ -32,11 +34,16 @@ enum MediaCommandSender {
         }
     }
 
-    private static func sendCommandSync(_ command: String, bundleID: String?, fallbackAppName: String?, currentMedia: MediaInfo?) {
+    private static func sendCommandSync(_ command: String, bundleID: String?, fallbackAppName: String?,
+                                        currentMedia: MediaInfo?, isOnlySource: Bool) {
         let lowered = command.lowercased()
 
-        // For JS-disabled sources, use media keys exclusively
+        // A browser that refuses scripts can only be reached with the media
+        // key, which macOS gives to whichever app played last. With another
+        // player around that could be the wrong one, so do nothing then; the
+        // notch offers to switch scripts on instead.
         if currentMedia?.isJSDisabled == true {
+            guard isOnlySource else { return }
             let mediaKey: Int32?
             switch lowered {
             case "play", "pause", "playpause": mediaKey = 16

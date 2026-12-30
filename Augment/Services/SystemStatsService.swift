@@ -17,8 +17,10 @@ final class SystemStatsService: ObservableObject {
         var downBytesPerSecond: Double = 0
         var upBytesPerSecond: Double = 0
         var temperature: Double?            // °C, when sensors are readable
+        /// Augment's own share of the figures above.
+        var own = OwnUsage()
         var thermalState: ProcessInfo.ThermalState = .nominal
-        /// When the last sample landed (drives the sparkline's scroll).
+        /// When the last sample landed.
         var updatedAt: Date = .distantPast
     }
 
@@ -34,7 +36,7 @@ final class SystemStatsService: ObservableObject {
         users += 1
         guard timer == nil else { return }
         sample()
-        let t = Timer(timeInterval: 1, repeats: true) { _ in
+        let t = Timer(timeInterval: 2, repeats: true) { _ in
             Task { @MainActor in SystemStatsService.shared.sample() }
         }
         RunLoop.main.add(t, forMode: .common)
@@ -43,7 +45,11 @@ final class SystemStatsService: ObservableObject {
 
     func release() {
         users = max(0, users - 1)
-        guard users == 0 else { return }
+        if users == 0 { stop() }
+    }
+
+    func stop() {
+        users = 0
         timer?.invalidate()
         timer = nil
     }
@@ -56,13 +62,14 @@ final class SystemStatsService: ObservableObject {
                 MainActor.assumeIsolated {
                     let service = SystemStatsService.shared
                     var next = service.snapshot
-                    // Light smoothing so the number doesn't twitch every second.
+                    // Light smoothing so the number doesn't twitch.
                     next.cpu = next.updatedAt == .distantPast ? reading.cpu : next.cpu * 0.4 + reading.cpu * 0.6
                     next.cpuHistory = Array((next.cpuHistory + [next.cpu]).suffix(60))
                     next.memoryUsed = reading.memoryUsed
                     next.downBytesPerSecond = reading.down
                     next.upBytesPerSecond = reading.up
                     next.temperature = reading.temperature
+                    next.own = reading.own
                     next.thermalState = ProcessInfo.processInfo.thermalState
                     next.updatedAt = Date()
                     service.snapshot = next
@@ -81,8 +88,10 @@ private final class Sampler: @unchecked Sendable {
         var down: Double
         var up: Double
         var temperature: Double?
+        var own: OwnUsage
     }
 
+    private var own = OwnUsage.Meter()
     private var lastTicks: [UInt64]?  // user, system, idle, nice totals
     private var lastNet: (down: UInt64, up: UInt64, time: TimeInterval)?
     private let temperatures = TemperatureSensors()
@@ -90,7 +99,7 @@ private final class Sampler: @unchecked Sendable {
     func read() -> Reading {
         let net = netRates()
         return Reading(cpu: cpuUsage(), memoryUsed: memoryUsed(), down: net.0, up: net.1,
-                       temperature: temperatures.averageCPU())
+                       temperature: temperatures.averageCPU(), own: own.read())
     }
 
     // MARK: CPU
@@ -225,5 +234,73 @@ private final class TemperatureSensors {
         }
         guard !values.isEmpty else { return nil }
         return values.reduce(0, +) / Double(values.count)
+    }
+}
+
+/// What Augment itself is using, on the same scales as the whole Mac.
+struct OwnUsage: Equatable {
+    var cpu: Double = 0              // 0...1 of all cores together
+    var memory: UInt64 = 0           // bytes, what Activity Monitor shows
+    var bytesPerSecond: Double = 0
+    /// Average power in watts; only Apple silicon reports it per app.
+    var watts: Double?
+
+    struct Meter {
+        private var last: (time: TimeInterval, cpu: Double, energy: UInt64, bytes: Int64)?
+
+        mutating func read() -> OwnUsage {
+            var usage = rusage()
+            getrusage(RUSAGE_SELF, &usage)
+            let cpu = Double(usage.ru_utime.tv_sec + usage.ru_stime.tv_sec)
+                + Double(usage.ru_utime.tv_usec + usage.ru_stime.tv_usec) / 1_000_000
+
+            var basic = rusage_info_v4()
+            _ = withUnsafeMutablePointer(to: &basic) {
+                $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V4, $0) }
+            }
+            // Older systems don't know this version and leave it at zero.
+            var detailed = rusage_info_v6()
+            _ = withUnsafeMutablePointer(to: &detailed) {
+                $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V6, $0) }
+            }
+
+            let now = ProcessInfo.processInfo.systemUptime
+            let bytes = OwnTraffic.total
+            defer { last = (now, cpu, detailed.ri_energy_nj, bytes) }
+            var result = OwnUsage(memory: basic.ri_phys_footprint)
+            if let last, now > last.time {
+                let seconds = now - last.time
+                result.cpu = max(0, cpu - last.cpu) / seconds / Double(max(1, ProcessInfo.processInfo.activeProcessorCount))
+                result.bytesPerSecond = Double(max(0, bytes - last.bytes)) / seconds
+                if detailed.ri_energy_nj > 0, detailed.ri_energy_nj >= last.energy {
+                    result.watts = Double(detailed.ri_energy_nj - last.energy) / 1_000_000_000 / seconds
+                }
+            }
+            return result
+        }
+    }
+}
+
+/// Augment's few downloads (cover art) go through this session, so their
+/// size can be shown next to the Mac's network traffic.
+enum OwnTraffic {
+    static let session = URLSession(configuration: .default, delegate: Counter(), delegateQueue: nil)
+    private static let lock = NSLock()
+    private static var bytes: Int64 = 0
+
+    static var total: Int64 {
+        lock.lock(); defer { lock.unlock() }
+        return bytes
+    }
+
+    private final class Counter: NSObject, URLSessionTaskDelegate {
+        func urlSession(_ session: URLSession, task: URLSessionTask, didFinishCollecting metrics: URLSessionTaskMetrics) {
+            let size = metrics.transactionMetrics.reduce(Int64(0)) {
+                $0 + $1.countOfResponseHeaderBytesReceived + $1.countOfResponseBodyBytesReceived
+                    + $1.countOfRequestHeaderBytesSent + $1.countOfRequestBodyBytesSent
+            }
+            OwnTraffic.lock.lock(); defer { OwnTraffic.lock.unlock() }
+            OwnTraffic.bytes += size
+        }
     }
 }

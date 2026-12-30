@@ -73,8 +73,8 @@ extension BatteryInfo {
 final class NotchViewModel: ObservableObject {
     @Published var isExpanded = false
     @Published var screenshotArrival: UUID?
+    @Published var powerBadge: PowerBadge?
     @Published var mediaInfo: MediaInfo?
-    @Published var ambientColor: Color = .white.opacity(0.5)
     @Published var availableSources: [MediaInfo] = []
     @Published var activeSourceIndex: Int = 0
     @Published var mediaCommandInFlight = false
@@ -92,6 +92,10 @@ final class NotchViewModel: ObservableObject {
     /// Where some controls sit inside the notch window (top-left origin),
     /// so the functional tests can click them.
     var layoutFrames: [String: CGRect] = [:]
+    /// Size of the open notch, so the empty part of its window stays inert.
+    var openSize: CGSize = .zero
+    var isDropTargeted = false
+    var pointerChanged: (() -> Void)?
     /// Which card the lower half of the open notch shows.
     @Published var lowerTab: NotchLowerTab = .files
     /// The next meeting (within the hour) shown under the header.
@@ -238,6 +242,16 @@ enum NotchLowerTab: Hashable {
     case files, clipboard, note, mirror
 }
 
+// MARK: - Motion
+
+/// One spring for everything that moves together; a plain fade when the user
+/// asked macOS to reduce motion.
+enum NotchMotion {
+    private static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    static var open: Animation { reduced ? .easeOut(duration: 0.15) : .spring(response: 0.36, dampingFraction: 0.84) }
+    static var close: Animation { reduced ? .easeOut(duration: 0.12) : .spring(response: 0.3, dampingFraction: 1) }
+}
+
 // MARK: - Notch Service
 
 @MainActor
@@ -297,7 +311,6 @@ final class NotchService {
             .sink { [weak self] info in
                 guard self?.demoMode != true else { return }
                 self?.viewModel.mediaInfo = info
-                self?.updateAmbientColor(for: info?.albumArt)
             }
             .store(in: &cancellables)
 
@@ -367,6 +380,10 @@ final class NotchService {
         screenshotArrivalTask?.cancel()
         screenshotArrivalTask = nil
         viewModel.screenshotArrival = nil
+        powerBadgeTask?.cancel()
+        viewModel.powerBadge = nil
+        if let powerSource { CFRunLoopRemoveSource(CFRunLoopGetMain(), powerSource, .commonModes) }
+        powerSource = nil
         overlayWindow?.orderOut(nil)
         overlayWindow = nil
         mouseMonitors.forEach { NSEvent.removeMonitor($0) }
@@ -385,7 +402,9 @@ final class NotchService {
         let screen = NSScreen.screens.first(where: { $0.hasNotch }) ?? NSScreen.main ?? NSScreen.screens.first!
         let notchRect = screen.notchRect
 
-        let windowWidth: CGFloat = 420
+        // Wider than the open notch so its shadow fades out instead of being
+        // cut off in a straight line at the window's edge.
+        let windowWidth: CGFloat = NotchContentView.windowWidth
         // Tall enough for every widget open at once; transparent areas pass
         // clicks through to whatever is underneath.
         let windowHeight: CGFloat = 580
@@ -412,6 +431,7 @@ final class NotchService {
         // the top-center of the screen (Finder items there couldn't be
         // selected). See `updateClickThrough`.
         panel.ignoresMouseEvents = true
+        panel.acceptsMouseMovedEvents = true
         hotRect = CGRect(
             x: notchRect.midX - (notchRect.width + 60) / 2,
             y: screen.frame.maxY - max(notchRect.height, 24) - 4,
@@ -438,20 +458,25 @@ final class NotchService {
     private func startClickThroughTracking() {
         let events: NSEvent.EventTypeMask = [.mouseMoved, .leftMouseDragged, .rightMouseDragged, .otherMouseDragged]
         if let global = NSEvent.addGlobalMonitorForEvents(matching: events, handler: { [weak self] _ in
-            Task { @MainActor in self?.updateClickThrough() }
+            MainActor.assumeIsolated { self?.updateClickThrough() }
         }) {
             mouseMonitors.append(global)
         }
         if let local = NSEvent.addLocalMonitorForEvents(matching: events, handler: { [weak self] event in
-            Task { @MainActor in self?.updateClickThrough() }
+            MainActor.assumeIsolated { self?.updateClickThrough() }
             return event
         }) {
             mouseMonitors.append(local)
         }
+        NotificationCenter.default.publisher(for: NSAlert.willPresentNotification)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.closeForAlert() } }
+            .store(in: &cancellables)
+        viewModel.pointerChanged = { [weak self] in self?.updateClickThrough() }
         viewModel.$isExpanded
             .receive(on: DispatchQueue.main)
             .sink { [weak self] expanded in
                 if expanded { SystemControlsService.shared.refresh() }
+                if self?.demoMode != true { MediaManager.shared.setPolling(expanded) }
                 // Re-check after SwiftUI has applied the new state.
                 DispatchQueue.main.async { self?.updateClickThrough() }
             }
@@ -461,14 +486,30 @@ final class NotchService {
     /// Accept the mouse only over the closed notch, or anywhere in the
     /// panel while the notch is open (leaving the open notch closes it,
     /// which hands clicks back to the apps underneath).
+    private func closeForAlert() {
+        overlayWindow?.ignoresMouseEvents = true
+        hoverOpenTask?.cancel()
+        hoverOpenTask = nil
+        closeTask?.cancel()
+        closeTask = nil
+        if viewModel.isExpanded { withAnimation(NotchMotion.close) { viewModel.isExpanded = false } }
+    }
+
     private func updateClickThrough() {
         guard let panel = overlayWindow else { return }
+        // The notch floats above everything, so it stays shut while an alert
+        // or file dialog is waiting for an answer.
+        if NSApp.modalWindow != nil {
+            closeForAlert()
+            return
+        }
         let mouse = NSEvent.mouseLocation
         // Pushed against the top edge the cursor sits at exactly maxY,
         // which `contains` excludes — so pad the rects upward.
         let onNotch = hotRect.insetBy(dx: 0, dy: -3).contains(mouse)
-        let overPanel = panel.frame.insetBy(dx: 0, dy: -3).contains(mouse)
-        let interactive = viewModel.isExpanded ? overPanel : onNotch
+        let overPanel = openRect(in: panel).contains(mouse)
+        let isOpen = viewModel.isExpanded || viewModel.isDropTargeted
+        let interactive = isOpen ? overPanel || onNotch : onNotch
         if panel.ignoresMouseEvents == interactive {
             panel.ignoresMouseEvents = !interactive
         }
@@ -484,7 +525,7 @@ final class NotchService {
                 guard let self, !Task.isCancelled else { return }
                 self.hoverOpenTask = nil
                 if self.hotRect.insetBy(dx: 0, dy: -3).contains(NSEvent.mouseLocation), !self.viewModel.isExpanded {
-                    withAnimation(.interpolatingSpring(stiffness: 340, damping: 30)) {
+                    withAnimation(NotchMotion.open) {
                         self.viewModel.isExpanded = true
                     }
                 }
@@ -492,14 +533,41 @@ final class NotchService {
         } else if !onNotch {
             hoverOpenTask?.cancel()
             hoverOpenTask = nil
-            if overPanel { isPeeking = false }
+            if overPanel && viewModel.isExpanded { isPeeking = false }
             // Keep the notch open while its Quick Look preview is up.
             if viewModel.isExpanded && !overPanel && !isPeeking && !ShelfPreview.shared.isVisible {
-                withAnimation(.interpolatingSpring(stiffness: 340, damping: 32)) {
-                    viewModel.isExpanded = false
-                }
+                scheduleClose()
+            } else {
+                closeTask?.cancel()
+                closeTask = nil
             }
         }
+        if onNotch {
+            closeTask?.cancel()
+            closeTask = nil
+        }
+    }
+
+    private var closeTask: Task<Void, Never>?
+
+    /// A short grace period, so brushing past the edge doesn't snap it shut.
+    private func scheduleClose() {
+        guard closeTask == nil else { return }
+        closeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 140_000_000)
+            guard let self, !Task.isCancelled else { return }
+            self.closeTask = nil
+            guard let panel = self.overlayWindow, !self.openRect(in: panel).contains(NSEvent.mouseLocation),
+                  !ShelfPreview.shared.isVisible else { return }
+            withAnimation(NotchMotion.close) { self.viewModel.isExpanded = false }
+        }
+    }
+
+    /// The visible part of the open notch, padded a little on every side.
+    private func openRect(in panel: NSPanel) -> CGRect {
+        let size = viewModel.openSize
+        return CGRect(x: panel.frame.midX - size.width / 2 - 8, y: panel.frame.maxY - size.height - 8,
+                      width: size.width + 16, height: size.height + 11)
     }
 
     /// Screenshots join the shelf without opening it or switching an open tab.
@@ -534,13 +602,13 @@ final class NotchService {
     private func peek(seconds: Double) {
         guard isRunning, !viewModel.isExpanded else { return }
         isPeeking = true
-        withAnimation(.interpolatingSpring(stiffness: 340, damping: 30)) { viewModel.isExpanded = true }
+        withAnimation(NotchMotion.open) { viewModel.isExpanded = true }
         peekWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
             guard let self, let panel = self.overlayWindow, self.isPeeking else { return }
             self.isPeeking = false
-            if !panel.frame.insetBy(dx: 0, dy: -3).contains(NSEvent.mouseLocation) {
-                withAnimation(.interpolatingSpring(stiffness: 340, damping: 32)) { self.viewModel.isExpanded = false }
+            if !self.openRect(in: panel).contains(NSEvent.mouseLocation) {
+                withAnimation(NotchMotion.close) { self.viewModel.isExpanded = false }
             }
         }
         peekWork = work
@@ -580,32 +648,36 @@ final class NotchService {
         setupOverlay()
     }
 
-    private var lastArtworkForAmbient: NSImage?
+    private var powerSource: CFRunLoopSource?
+    private var powerBadgeTask: Task<Void, Never>?
 
-    private func updateAmbientColor(for artwork: NSImage?) {
-        guard let artwork else {
-            lastArtworkForAmbient = nil
-            withAnimation(.easeInOut(duration: 0.5)) { viewModel.ambientColor = .white.opacity(0.5) }
-            return
-        }
-        guard artwork !== lastArtworkForAmbient else { return }
-        lastArtworkForAmbient = artwork
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let color = Color(artwork.vividAmbientColor())
-            DispatchQueue.main.async {
-                guard let self, self.lastArtworkForAmbient === artwork else { return }
-                withAnimation(.easeInOut(duration: 0.6)) { self.viewModel.ambientColor = color }
-            }
+    func batteryChanged(to info: BatteryInfo?) {
+        let badge = PowerBadge.forChange(from: viewModel.battery, to: info)
+        viewModel.battery = info
+        guard let badge, viewModel.showBattery, !demoMode else { return }
+        powerBadgeTask?.cancel()
+        withAnimation(NotchMotion.open) { viewModel.powerBadge = badge }
+        powerBadgeTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(nanoseconds: 2_500_000_000)
+            guard !Task.isCancelled else { return }
+            withAnimation(NotchMotion.close) { self?.viewModel.powerBadge = nil }
         }
     }
 
     private func startMonitors() {
+        // macOS reports battery changes itself, so nothing needs polling.
         viewModel.battery = BatteryInfo.current()
-        timers.append(Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.viewModel.battery = BatteryInfo.current() }
-        })
+        let context = Unmanaged.passUnretained(self).toOpaque()
+        if let source = IOPSNotificationCreateRunLoopSource({ context in
+            guard let context else { return }
+            let service = Unmanaged<NotchService>.fromOpaque(context).takeUnretainedValue()
+            MainActor.assumeIsolated { service.batteryChanged(to: BatteryInfo.current()) }
+        }, context)?.takeRetainedValue() {
+            CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+            powerSource = source
+        }
         
-        MediaManager.shared.start()
+        MediaManager.shared.start(polling: false)
         
         timers.append(Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.viewModel.currentDate = Date() }
@@ -617,7 +689,7 @@ final class NotchService {
 /// Borderless panels refuse key status by default, so the quick-note box
 /// inside the notch silently dropped every keystroke. `.nonactivatingPanel`
 /// still keeps the frontmost app active while you type into it.
-private final class NotchPanel: NSPanel {
+final class NotchPanel: NSPanel {
     override var canBecomeKey: Bool { true }
 
     /// A click on a non-key window is normally spent just making it key, so

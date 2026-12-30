@@ -1,59 +1,9 @@
 import SwiftUI
 
-// MARK: - Volume Mixer
-
-struct VolumeMixerSettingsSections: View {
-    @EnvironmentObject private var preferences: SharedPreferences
-
-    var body: some View {
-        Group {
-
-            if #available(macOS 14.2, *) {
-                Section {
-                    ToggleRow(
-                        title: Localizer.string("mixer.enable"),
-                        subtitle: Localizer.string("mixer.enable_desc"),
-                        systemImage: "speaker.wave.3.fill",
-                        tint: .red,
-                        isOn: $preferences.volumeMixerEnabled
-                    )
-                } header: {
-                    Text(Localizer.string("mixer.toggle"))
-                } footer: {
-                    Text(Localizer.string("mixer.footer"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-
-                Section {
-                    Toggle(isOn: $preferences.pauseOnHeadphonesRemoved) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(Localizer.string("mixer.pause_headphones"))
-                            Text(Localizer.string("mixer.pause_headphones_desc")).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    .toggleStyle(.switch)
-                }
-
-                if preferences.volumeMixerEnabled {
-                    Section {
-                        MixerAppList()
-                    } header: {
-                        Text(Localizer.string("mixer.apps"))
-                    }
-                }
-            } else {
-                Section {
-                    Label(Localizer.string("mixer.unsupported"), systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                }
-            }
-        }
-    }
-}
+// MARK: - Volume mixer
 
 @available(macOS 14.2, *)
-private struct MixerAppList: View {
+struct MixerAppList: View {
     @ObservedObject private var mixer = AudioProcessMixerService.shared
 
     var body: some View {

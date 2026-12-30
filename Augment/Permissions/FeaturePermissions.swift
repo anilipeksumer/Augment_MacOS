@@ -72,7 +72,10 @@ enum FeatureRequirements {
         switch key {
         case AppGroupKey.windowPreviewsEnabled, AppGroupKey.windowSwitcherEnabled:
             return [.accessibility, .screenRecording]
+        case AppGroupKey.screenshotToolEnabled:
+            return [.screenRecording]
         case AppGroupKey.dockClickBehaviorEnabled,
+             AppGroupKey.dockScrollEnabled,
              AppGroupKey.windowSnappingEnabled,
              AppGroupKey.snapLayoutsEnabled,
              AppGroupKey.showDesktopEnabled,

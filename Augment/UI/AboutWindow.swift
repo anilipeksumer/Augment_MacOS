@@ -50,7 +50,6 @@ final class AboutWindowController: NSWindowController, NSWindowDelegate {
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     private func show() {
-        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         guard let window else { return }
         window.center()
@@ -60,12 +59,6 @@ final class AboutWindowController: NSWindowController, NSWindowDelegate {
 
     func windowWillClose(_ notification: Notification) {
         Self.shared = nil
-        let hasOtherWindows = NSApp.windows.contains { w in
-            w.isVisible && w != notification.object as? NSWindow && w.className != "NSStatusBarWindow"
-        }
-        if !hasOtherWindows {
-            NSApp.setActivationPolicy(.accessory)
-        }
     }
 }
 
@@ -81,7 +74,7 @@ struct AboutView: View {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "-"
     }
 
-    private let areas: [SettingsTab] = [.dock, .windows, .finder, .notch, .sound]
+    private let areas: [SettingsTab] = [.dock, .windows, .finder, .notch, .clipboard, .system]
 
     var body: some View {
         VStack(spacing: 0) {

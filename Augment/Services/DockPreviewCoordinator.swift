@@ -15,7 +15,6 @@ final class DockPreviewCoordinator {
     private var pendingHoverBundleID: String?
     private var hoverOpenTimer: Timer?
     private var previewGeneration: UInt64 = 0
-    private var cacheWarmTimer: Timer?
     private let previewRenderQueue = DispatchQueue(label: "com.augment.preview-render", qos: .userInitiated)
 
     init(
@@ -40,11 +39,7 @@ final class DockPreviewCoordinator {
             .receive(on: DispatchQueue.main)
             .sink { [weak self] enabled in
                 guard let self else { return }
-                if enabled {
-                    self.startCacheWarming()
-                } else {
-                    self.cacheWarmTimer?.invalidate()
-                    self.cacheWarmTimer = nil
+                if !enabled {
                     self.previewPanel.hideImmediately()
                     self.windowDiscovery.purgeCache()
                     self.cancelHoverOpen()
@@ -86,6 +81,14 @@ final class DockPreviewCoordinator {
         }
         .store(in: &cancellables)
 
+        preferences.$dockScrollEnabled
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] enabled in
+                guard let self, self.dockServiceStarted else { return }
+                self.dockService.setScrollEnabled(enabled)
+            }
+            .store(in: &cancellables)
+
         Publishers.CombineLatest(
             preferences.$dockLockEnabled,
             preferences.$lockedScreenIdentifiers
@@ -103,6 +106,7 @@ final class DockPreviewCoordinator {
         let result = dockService.start()
         if case .started = result {
             dockServiceStarted = true
+            dockService.setScrollEnabled(preferences.dockScrollEnabled)
         }
     }
 
@@ -125,11 +129,12 @@ final class DockPreviewCoordinator {
                 self.handleClick(bundleID: bundleID)
             case .iconMiddleClicked(let bundleID):
                 self.handleMiddleClick(bundleID: bundleID)
+            case .iconScrolled(let bundleID, let up):
+                self.handleScroll(bundleID: bundleID, up: up)
             }
         }
 
-        dockService.shouldHandleLeftClick = { [weak self] bundleID in
-            guard let self else { return false }
+        dockService.shouldHandleLeftClick = { bundleID in
             guard AppGroup.preferencesBool(forKey: AppGroupKey.dockClickBehaviorEnabled) else { return false }
             guard let activeID = NSWorkspace.shared.frontmostApplication?.bundleIdentifier, activeID == bundleID else { return false }
             // Only take the click over to minimize. When the app's windows
@@ -274,17 +279,10 @@ final class DockPreviewCoordinator {
             DispatchQueue.main.async { [weak self] in
                 guard let self, generation == self.previewGeneration else { return }
                 if snapshots.isEmpty && suppressEmpty {
-                    // Only suppress if the app is genuinely not running.
-                    // If it's running but all windows are minimized, show the empty state.
-                    let appIsRunning = !NSRunningApplication
-                        .runningApplications(withBundleIdentifier: bundleID)
-                        .isEmpty
-                    if !appIsRunning {
-                        if !self.previewPanel.isVisible || self.previewPanel.presentingBundleID != bundleID {
-                            self.previewPanel.scheduleHide()
-                        }
-                        return
-                    }
+                    // Nothing to preview: stay out of the way, and don't leave
+                    // another app's windows up over this icon.
+                    self.previewPanel.hideImmediately()
+                    return
                 }
                 self.previewPanel.show(
                     snapshots: snapshots,
@@ -294,20 +292,6 @@ final class DockPreviewCoordinator {
                 )
             }
         }
-    }
-
-    /// Keeps recent images of on-screen windows so a window the user minimizes
-    /// later still has a real preview (see `warmThumbnailCache`).
-    private func startCacheWarming() {
-        guard cacheWarmTimer == nil else { return }
-        let discovery = windowDiscovery
-        let queue = previewRenderQueue
-        queue.async { discovery.warmThumbnailCache() }
-        let timer = Timer(timeInterval: 20, repeats: true) { _ in
-            queue.async { discovery.warmThumbnailCache() }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        cacheWarmTimer = timer
     }
 
     private func cancelHoverOpen() {
@@ -422,6 +406,21 @@ final class DockPreviewCoordinator {
             return
         }
         DockWindowToggle.toggle(app)
+    }
+
+    /// Up brings the app's windows forward, down hides the app.
+    private func handleScroll(bundleID: String, up: Bool) {
+        guard preferences.dockScrollEnabled,
+              let app = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first else { return }
+        cancelHoverOpen()
+        previewPanel.hideImmediately()
+        if !up {
+            app.hide()
+        } else if app.isHidden || DockWindowToggle.hasVisibleWindow(bundleID: bundleID) {
+            WindowDiscoveryService.bringAppForward(pid: app.processIdentifier)
+        } else {
+            DockWindowToggle.toggle(app)
+        }
     }
 
     private func handleMiddleClick(bundleID: String) {

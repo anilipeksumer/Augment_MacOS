@@ -31,115 +31,223 @@ enum BrowserMediaProvider {
         }
     }
 
-    static func control(command: String, bundleID: String) {
-        let jsCmd: String
-        switch command {
-        case "play":
-            jsCmd = "var v = document.querySelector('video, audio'); if (v) { v.play(); }"
-        case "pause":
-            jsCmd = "var v = document.querySelector('video, audio'); if (v) { v.pause(); }"
-        case "playpause":
-            jsCmd = "var v = document.querySelector('video, audio'); if (v) { if (v.paused) { v.play(); } else { v.pause(); } }"
-        case "seek_backward":
-            jsCmd = "var v = document.querySelector('video, audio'); if (v) { v.currentTime = Math.max(0, v.currentTime - 10); }"
-        case "seek_forward":
-            jsCmd = "var v = document.querySelector('video, audio'); if (v) { v.currentTime = Math.min(v.duration, v.currentTime + 10); }"
-        default:
-            return
+    // MARK: - Tabs
+
+    private struct Tab {
+        let window: String
+        /// Chrome's tab id. Safari has none, so its tabs are found by address.
+        let id: String?
+        let title: String
+        let url: String
+        let isActive: Bool
+
+        var isKnownMedia: Bool {
+            let host = URL(string: url)?.host?.lowercased() ?? ""
+            return mediaHosts.contains { host == $0 || host.hasSuffix("." + $0) }
         }
-        executeJavaScript(jsCmd, bundleID: bundleID)
+    }
+
+    private static let mediaHosts = [
+        "youtube.com", "netflix.com", "twitch.tv", "disneyplus.com", "primevideo.com", "spotify.com",
+        "music.apple.com", "soundcloud.com", "vimeo.com", "max.com", "deezer.com", "tidal.com",
+    ]
+
+    /// The tab each browser's media was last found in; buttons act on it even
+    /// when another tab is in front.
+    private static let targetLock = NSLock()
+    private static var targets: [String: Tab] = [:]
+    /// Browsers heard playing since launch, so a paused one can be resumed.
+    private static var heard = Set<String>()
+
+    private static func wasHeard(_ bundleID: String, now: Bool) -> Bool {
+        targetLock.lock(); defer { targetLock.unlock() }
+        if now { heard.insert(bundleID) }
+        return heard.contains(bundleID)
+    }
+
+    private static func target(_ bundleID: String) -> Tab? {
+        targetLock.lock(); defer { targetLock.unlock() }
+        return targets[bundleID]
+    }
+
+    private static func setTarget(_ tab: Tab?, _ bundleID: String) {
+        targetLock.lock(); defer { targetLock.unlock() }
+        targets[bundleID] = tab
+    }
+
+    private static func tabs(of bundleID: String) -> [Tab]? {
+        let safari = bundleID == "com.apple.Safari"
+        let active = safari ? "(index of current tab of w)" : "(active tab index of w)"
+        // Safari has no tab ids; the addresses keep the lists the same length.
+        let ids = safari ? "URL" : "id"
+        let title = safari ? "name" : "title"
+        let source = """
+        set us to character id 31
+        set gs to character id 29
+        set fs to character id 28
+        set AppleScript's text item delimiters to us
+        set out to ""
+        tell application id "\(bundleID)"
+            repeat with w in windows
+                try
+                    set out to out & (id of w) & gs & \(active) & gs & ((\(ids) of tabs of w) as text) & gs & ((\(title) of tabs of w) as text) & gs & ((URL of tabs of w) as text) & fs
+                end try
+            end repeat
+        end tell
+        return out
+        """
+        guard let raw = MediaScriptRunner.string(source) else { return nil }
+        return raw.components(separatedBy: "\u{1C}").flatMap { window -> [Tab] in
+            let fields = window.components(separatedBy: "\u{1D}")
+            guard fields.count == 5 else { return [] }
+            let lists = fields[2...].map { $0.components(separatedBy: "\u{1F}") }
+            guard lists[0].count == lists[1].count, lists[1].count == lists[2].count else { return [] }
+            return lists[0].indices.map { i in
+                Tab(window: fields[0], id: safari ? nil : lists[0][i], title: lists[1][i], url: lists[2][i],
+                    isActive: Int(fields[1]) == i + 1)
+            }
+        }
+    }
+
+    // MARK: - JavaScript
+
+    private enum Reply {
+        case value(String)
+        case failed
+    }
+
+    /// The element to show and control: whatever plays, else what was paused.
+    private static let findMedia = """
+    var a=Array.from(document.querySelectorAll('video,audio')).filter(function(x){return x.readyState>0});\
+    var v=a.find(function(x){return !x.paused&&!x.muted})||a.find(function(x){return !x.paused&&!x.loop})\
+    ||a.find(function(x){return x.currentTime>0});
+    """
+
+    static let probeScript = "(function(){\(findMedia)return v?(v.paused?'0':'1')+'|'+(isFinite(v.duration)?v.duration:0)+'|'+v.currentTime:'none';})()"
+
+    static func controlScript(_ command: String) -> String? {
+        let action: String
+        switch command {
+        case "play": action = "if(v){v.play();}"
+        case "pause": action = "if(v){v.pause();}"
+        case "playpause": action = "if(v){if(v.paused){v.play();}else{v.pause();}}"
+        case "seek_backward": action = "if(v){v.currentTime=Math.max(0,v.currentTime-10);}"
+        case "seek_forward": action = "if(v){v.currentTime=Math.min(v.duration||1e9,v.currentTime+10);}"
+        case "next track":
+            action = "var b=document.querySelector('.ytp-next-button,ytmusic-player-bar .next-button,[data-testid=control-button-skip-forward]');if(b){b.click();}"
+        case "previous track":
+            action = "var b=document.querySelector('.ytp-prev-button,ytmusic-player-bar .previous-button,[data-testid=control-button-skip-back]');"
+                + "if(b&&b.offsetParent&&b.getAttribute('aria-disabled')!='true'){b.click();}else if(v){v.currentTime=0;}"
+        default: return nil
+        }
+        return "(function(){\(findMedia)\(action)return 'ok';})()"
+    }
+
+    private static func run(_ javaScript: String, in tab: Tab, bundleID: String) -> Reply {
+        let call: String
+        if let id = tab.id {
+            call = """
+            tell application id "\(bundleID)" to set r to execute (tab id "\(id)" of window id "\(tab.window)") javascript "\(javaScript)"
+            return r as text
+            """
+        } else {
+            let url = tab.url.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "\"", with: "\\\"")
+            call = """
+            tell application id "\(bundleID)"
+                set t to first tab of window id \(tab.window) whose URL is "\(url)"
+                set r to do JavaScript "\(javaScript)" in t
+            end tell
+            return r as text
+            """
+        }
+        guard let text = MediaScriptRunner.string(call) else { return .failed }
+        return .value(text)
+    }
+
+    /// Whether the browser runs scripts for Augment at all.
+    static func acceptsScripts(_ bundleID: String) -> Bool {
+        guard let tab = (tabs(of: bundleID) ?? []).filter({ $0.url.hasPrefix("http") }).max(by: { !$0.isActive && $1.isActive }) else { return false }
+        if case .value = run("'ok'", in: tab, bundleID: bundleID) { return true }
+        return false
+    }
+
+    static func control(command: String, bundleID: String) {
+        guard let script = controlScript(command), let tab = target(bundleID) else { return }
+        _ = run(script, in: tab, bundleID: bundleID)
     }
 
     static func seek(to time: Double, bundleID: String) {
-        executeJavaScript("var v = document.querySelector('video, audio'); if (v) { v.currentTime = \(time); }", bundleID: bundleID)
+        guard let tab = target(bundleID) else { return }
+        _ = run("(function(){\(findMedia)if(v){v.currentTime=\(time);}return 'ok';})()", in: tab, bundleID: bundleID)
     }
+
+    // MARK: - Reading
 
     private static func script(
         bundleID: String,
         kind: String,
         onArtworkUpdate: @escaping ArtworkCache.ArtworkUpdate
     ) -> MediaInfo? {
-        guard MediaInfoFactory.isAppRunning(bundleID: bundleID) else { return nil }
+        guard MediaAccess.isAllowed(bundleID), let tabs = tabs(of: bundleID), !tabs.isEmpty else { return nil }
+        let audible = AudioActivity.isAudible(bundleID: bundleID)
+        let last = target(bundleID)
 
-        let source: String
-        if kind == "safari" {
-            source = """
-            try
-                tell application id "com.apple.Safari"
-                    set tabTitle to name of front document
-                    set tabURL to URL of front document
-                    if tabTitle contains "YouTube" or tabTitle contains "Netflix" or tabTitle contains "Twitch" or tabTitle contains "Disney" or tabTitle contains "Prime Video" or tabTitle contains "Spotify" or tabTitle contains "Apple Music" or tabTitle contains "YouTube Music" then
-                        try
-                            set jsRes to do JavaScript "(function() { var v = document.querySelector('video') || document.querySelector('audio'); if (v) { return (v.paused ? '0' : '1') + '|' + (v.duration || 0) + '|' + (v.currentTime || 0); } return '1|0|0'; })()" in front document
-                        on error
-                            set jsRes to "JS_ERR"
-                        end try
-                        return tabTitle & "|||Web|||" & jsRes & "|||" & tabURL
-                    end if
-                end tell
-            on error
-                return ""
-            end try
-            """
-        } else {
-            source = """
-            try
-                tell application id "\(bundleID)"
-                    set tabTitle to title of active tab of front window
-                    set tabURL to URL of active tab of front window
-                    if tabTitle contains "YouTube" or tabTitle contains "Netflix" or tabTitle contains "Twitch" or tabTitle contains "Disney" or tabTitle contains "Prime Video" or tabTitle contains "Spotify" or tabTitle contains "Apple Music" or tabTitle contains "YouTube Music" then
-                        try
-                            tell active tab of front window to set jsRes to execute javascript "(function() { var v = document.querySelector('video') || document.querySelector('audio'); if (v) { return (v.paused ? '0' : '1') + '|' + (v.duration || 0) + '|' + (v.currentTime || 0); } return '1|0|0'; })()"
-                        on error
-                            set jsRes to "JS_ERR"
-                        end try
-                        return tabTitle & "|||Web|||" & jsRes & "|||" & tabURL
-                    end if
-                end tell
-            on error
-                return ""
-            end try
-            """
+        // Where media was last, then known media sites, then what's in front.
+        // Other tabs are only searched when sound comes from one of them.
+        func rank(_ tab: Tab) -> Int {
+            if let last, tab.window == last.window, tab.id == last.id, tab.id != nil || tab.url == last.url { return 0 }
+            if tab.isKnownMedia { return tab.isActive ? 1 : 2 }
+            return tab.isActive ? 3 : 4
         }
+        let ranked = tabs.map { (rank($0), $0) }.sorted { $0.0 < $1.0 }
+        let candidates = ranked.filter { $0.0 < 4 }.prefix(8) + (audible == true ? ranked.filter { $0.0 == 4 }.prefix(16) : [])
 
-        guard let raw = MediaScriptRunner.string(source), !raw.isEmpty else { return nil }
-        let parts = raw.components(separatedBy: "|||")
-        guard parts.count >= 3 else { return nil }
-        let title = parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
-        if title.isEmpty { return nil }
-        let pageURL = parts.count > 3
-            ? parts[3].trimmingCharacters(in: .whitespacesAndNewlines)
-            : ""
-        let art = browserArtwork(
-            pageURL: pageURL,
-            bundleID: bundleID,
-            title: title,
-            onUpdate: onArtworkUpdate
-        )
-
-        let jsData = parts[2].trimmingCharacters(in: .whitespacesAndNewlines)
-        if jsData == "JS_ERR" {
-            return MediaInfoFactory.make(
-                bundleID: bundleID,
-                title: title,
-                subtitle: mediaServiceName(for: title),
-                playing: true,
-                art: art,
-                isJSDisabled: true
-            )
+        var paused: (Tab, [String])?
+        var answered = false
+        let deadline = Date().addingTimeInterval(2)
+        for (_, tab) in candidates where Date() < deadline {
+            guard case .value(let text) = run(probeScript, in: tab, bundleID: bundleID) else {
+                // The browser refuses scripts altogether: no point asking more.
+                if !answered && tab.url.hasPrefix("http") { break }
+                continue
+            }
+            answered = true
+            let state = text.components(separatedBy: "|")
+            guard state.count == 3 else { continue }
+            if state[0] == "1" { return info(tab, state, bundleID: bundleID, onArtworkUpdate) }
+            if paused == nil { paused = (tab, state) }
         }
+        if let paused { return info(paused.0, paused.1, bundleID: bundleID, onArtworkUpdate) }
+        if answered { setTarget(nil, bundleID); return nil }
 
-        let jsParts = jsData.components(separatedBy: "|")
-        let duration = jsParts.count > 1 ? MediaInfoFactory.parseDouble(jsParts[1]) : nil
-        let elapsedTime = jsParts.count > 2 ? MediaInfoFactory.parseDouble(jsParts[2]) : nil
+        // Scripts are switched off in this browser. Say what we can see.
+        let known = ranked.first { $0.1.isKnownMedia }?.1
+        let heard = wasHeard(bundleID, now: audible == true)
+        guard audible == true || (known != nil && (audible == nil || heard)) else { return nil }
+        setTarget(nil, bundleID)
         return MediaInfoFactory.make(
             bundleID: bundleID,
-            title: title,
-            subtitle: parts[1].isEmpty ? " " : parts[1],
-            playing: jsParts.first == "1",
-            duration: (duration ?? 0) > 0 ? duration : nil,
-            elapsedTime: (elapsedTime ?? 0) > 0 ? elapsedTime : nil,
-            art: art
+            title: known?.title ?? MediaInfoFactory.displayName(forBundleID: bundleID) ?? "Web",
+            subtitle: known.map { mediaServiceName(for: $0.title) } ?? "Web",
+            playing: audible ?? true,
+            art: known.flatMap { browserArtwork(pageURL: $0.url, bundleID: bundleID, title: $0.title, onUpdate: onArtworkUpdate) },
+            isJSDisabled: true
+        )
+    }
+
+    private static func info(_ tab: Tab, _ state: [String], bundleID: String,
+                             _ onArtworkUpdate: @escaping ArtworkCache.ArtworkUpdate) -> MediaInfo {
+        setTarget(tab, bundleID)
+        let duration = MediaInfoFactory.parseDouble(state[1]) ?? 0
+        let elapsed = MediaInfoFactory.parseDouble(state[2]) ?? 0
+        return MediaInfoFactory.make(
+            bundleID: bundleID,
+            title: tab.title,
+            subtitle: mediaServiceName(for: tab.title),
+            playing: state[0] == "1",
+            duration: duration > 0 ? duration : nil,
+            elapsedTime: elapsed > 0 ? elapsed : nil,
+            art: browserArtwork(pageURL: tab.url, bundleID: bundleID, title: tab.title, onUpdate: onArtworkUpdate)
         )
     }
 
@@ -162,7 +270,7 @@ enum BrowserMediaProvider {
 
         var request = URLRequest(url: thumbnailURL)
         request.timeoutInterval = 8
-        URLSession.shared.dataTask(with: request) { data, response, _ in
+        OwnTraffic.session.dataTask(with: request) { data, response, _ in
             guard let http = response as? HTTPURLResponse,
                   (200..<300).contains(http.statusCode),
                   let data,
@@ -213,27 +321,5 @@ enum BrowserMediaProvider {
         mediaTitleNeedles.first(where: {
             title.localizedCaseInsensitiveContains($0)
         }) ?? "Web Media"
-    }
-
-    private static func executeJavaScript(_ jsCmd: String, bundleID: String) {
-        let source: String
-        if bundleID == "com.apple.Safari" {
-            source = """
-            try
-                tell application id "com.apple.Safari"
-                    do JavaScript "\(jsCmd)" in front document
-                end tell
-            end try
-            """
-        } else {
-            source = """
-            try
-                tell application id "\(bundleID)"
-                    tell active tab of front window to execute javascript "\(jsCmd)"
-                end tell
-            end try
-            """
-        }
-        _ = MediaScriptRunner.string(source)
     }
 }

@@ -16,6 +16,9 @@ final class AudioRouteWatcher {
     private var lastDevice: AudioDeviceID = 0
     private var lastWasHeadphones = false
     private var installed = false
+    private var ignorePauseUntil = Date.distantPast
+
+    func ignoreNextChange() { ignorePauseUntil = Date().addingTimeInterval(2) }
 
     func start() {
         guard !installed else { return }
@@ -28,6 +31,13 @@ final class AudioRouteWatcher {
         AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main) { _, _ in
             MainActor.assumeIsolated { AudioRouteWatcher.shared.outputChanged() }
         }
+        // Keep the device pickers current when something is plugged in.
+        for selector in [kAudioHardwarePropertyDevices, kAudioHardwarePropertyDefaultInputDevice] {
+            address.mSelector = selector
+            AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, .main) { _, _ in
+                MainActor.assumeIsolated { SystemControlsService.shared.refreshAudio() }
+            }
+        }
     }
 
     private func outputChanged() {
@@ -36,10 +46,11 @@ final class AudioRouteWatcher {
         let wasHeadphones = lastWasHeadphones
         lastDevice = device
         lastWasHeadphones = Self.isHeadphones(device)
-        if wasHeadphones && !lastWasHeadphones && SharedPreferences.shared.pauseOnHeadphonesRemoved {
+        if wasHeadphones && !lastWasHeadphones && Date() > ignorePauseUntil && SharedPreferences.shared.pauseOnHeadphonesRemoved {
             // MediaRemote "pause" (kMRPause = 1) — what the system sends itself.
             _ = MediaRemoteProvider.sendMediaCommand?(1, nil)
         }
+        SystemControlsService.shared.refreshAudio()
         onDefaultOutputChanged?()
     }
 

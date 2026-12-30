@@ -14,19 +14,8 @@ final class MediaManager: NSObject, ObservableObject {
         }
     }
     
-    private var preferredBundleID: String?
-    private var userPinnedSource = false
-    private var lastPlayingBundleID: String?
-    /// Consecutive fetches in which the user's pinned source failed to show
-    /// up. A single transient miss (e.g. a slow browser AppleScript/JS call)
-    /// used to drop the pin immediately, snapping the notch back to whatever
-    /// source was playing — so a play/pause tap right after switching sources
-    /// silently landed on the wrong app. Requiring a few consecutive misses
-    /// gives flaky per-source fetches room to recover before we give up on
-    /// the user's choice.
-    private var preferredSourceMissStreak = 0
-    private let preferredSourceMissLimit = 3
-    
+    private var picker = MediaSourcePicker()
+
     private var timer: Timer?
     private var debounceItem: DispatchWorkItem?
     private var delayedFetchItem: DispatchWorkItem?
@@ -54,42 +43,58 @@ final class MediaManager: NSObject, ObservableObject {
     
     // MARK: - Lifecycle
     
-    func start() {
-        // Observe standard system notifications for media changes
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(scheduleFetch),
-            name: NSNotification.Name("com.apple.Music.playerInfo"),
-            object: nil
-        )
-        
+    func start(polling: Bool = true) {
+        for name in ["com.apple.Music.playerInfo", "com.spotify.client.PlaybackStateChanged"] {
+            DistributedNotificationCenter.default().addObserver(
+                self, selector: #selector(playerChanged), name: NSNotification.Name(name), object: nil
+            )
+        }
+
         DistributedNotificationCenter.default().addObserver(
             self,
-            selector: #selector(scheduleFetch),
+            selector: #selector(playerChanged),
             name: NSNotification.Name("kMRMediaRemoteNowPlayingInfoDidChangeNotification"),
             object: nil
         )
         DistributedNotificationCenter.default().addObserver(
             self,
-            selector: #selector(scheduleFetch),
+            selector: #selector(playerChanged),
             name: NSNotification.Name("kMRMediaRemotePlaybackStateDidChangeNotification"),
             object: nil
         )
         DistributedNotificationCenter.default().addObserver(
             self,
-            selector: #selector(scheduleFetch),
+            selector: #selector(playerChanged),
             name: NSNotification.Name("kMRMediaRemoteNowPlayingApplicationDidChangeNotification"),
             object: nil
         )
         
-        // Timer as a fallback and to update the progress bar elapsed time regularly
+        isPolling = polling
+        polling ? startTimer() : fire()
+    }
+
+    private var isPolling = false
+
+    /// Players are asked for their state only while something shows it.
+    func setPolling(_ on: Bool) {
+        guard on != isPolling else { return }
+        isPolling = on
+        if on { startTimer() } else { timer?.invalidate(); timer = nil }
+    }
+
+    private func startTimer() {
         timer?.invalidate()
         let t = Timer(timeInterval: 3.0, repeats: true) { [weak self] _ in
             self?.fire()
         }
+        t.tolerance = 0.5
         RunLoop.main.add(t, forMode: .common)
         timer = t
         fire()
+    }
+
+    @objc private func playerChanged() {
+        if isPolling { scheduleFetch() }
     }
     
     func stop() {
@@ -102,7 +107,7 @@ final class MediaManager: NSObject, ObservableObject {
         fetchGeneration &+= 1
         fetchInFlight = false
         needsFetchAfterCurrent = false
-        NotificationCenter.default.removeObserver(self)
+        isPolling = false
         DistributedNotificationCenter.default().removeObserver(self)
     }
     
@@ -131,7 +136,6 @@ final class MediaManager: NSObject, ObservableObject {
         fetchInFlight = true
         fetchGeneration &+= 1
         let generation = fetchGeneration
-        let previousSources = availableSources
         let queue = DispatchQueue.global(qos: .utility)
         
         MediaRemoteProvider.fetch(queue: queue) { [weak self] resolvedBundleID, infoDict, systemPlaying, gotPlayingCallback in
@@ -179,7 +183,6 @@ final class MediaManager: NSObject, ObservableObject {
             var allSources = self.appleScriptProvider.sources()
             
             // Merge MediaRemote source if available and not already represented
-            var mediaRemoteSourceKeys = Set<String>()
             if let mr = mrSource {
                 if let idx = allSources.firstIndex(where: { $0.appBundleID == mr.appBundleID }) {
                     let existing = allSources[idx]
@@ -203,39 +206,11 @@ final class MediaManager: NSObject, ObservableObject {
                         isJSDisabled: existing.isJSDisabled
                     )
                     allSources[idx] = merged
-                    mediaRemoteSourceKeys.insert(self.sourceKey(for: merged))
                 } else {
                     allSources.insert(mr, at: 0)
-                    mediaRemoteSourceKeys.insert(self.sourceKey(for: mr))
                 }
             }
 
-            // Browser scripting may expose metadata while Chrome/Safari's
-            // JavaScript-from-Apple-Events switch is disabled. In that case
-            // playback state is unknown, not "always playing". Preserve the
-            // last (including optimistic button) state until MediaRemote
-            // supplies an authoritative value.
-            allSources = allSources.map { source in
-                let key = self.sourceKey(for: source)
-                guard source.isJSDisabled,
-                      !mediaRemoteSourceKeys.contains(key),
-                      let previous = previousSources.first(where: {
-                          self.sourceKey(for: $0) == key
-                      }) else { return source }
-                return MediaInfo(
-                    title: source.title,
-                    artist: source.artist,
-                    appName: source.appName,
-                    appIcon: source.appIcon,
-                    albumArt: source.albumArt,
-                    isPlaying: previous.isPlaying,
-                    duration: source.duration,
-                    elapsedTime: source.elapsedTime,
-                    appBundleID: source.appBundleID,
-                    isJSDisabled: source.isJSDisabled
-                )
-            }
-            
             // Check fingerprint to avoid unnecessary updates
             let fp = allSources.map { info in
                 let bid = info.appBundleID ?? ""
@@ -245,7 +220,7 @@ final class MediaManager: NSObject, ObservableObject {
                 let title = info.title
                 let artist = info.artist
                 let artIdentity = info.albumArt.map { ObjectIdentifier($0).hashValue } ?? 0
-                return "\(bid)|\(title)|\(artist)|\(isPlaying)|\(artIdentity)|\(Int(elapsed))|\(Int(dur))"
+                return "\(bid)|\(title)|\(artist)|\(isPlaying)|\(artIdentity)|\(Int(elapsed))|\(Int(dur))|\(info.isJSDisabled)"
             }.joined(separator: "||")
             
             DispatchQueue.main.async {
@@ -278,57 +253,17 @@ final class MediaManager: NSObject, ObservableObject {
     }
     
     private func updateSourcesList(_ newSources: [MediaInfo]) {
-        self.availableSources = newSources
-        
-        if newSources.isEmpty {
-            self.activeSourceIndex = 0
-            self.preferredBundleID = nil
-            self.userPinnedSource = false
-            self.currentMedia = nil
-            self.lastPlayingBundleID = nil
-            return
-        }
-        
-        let playingSources = newSources.filter { $0.isPlaying }
-        
-        if let preferred = preferredBundleID {
-            if newSources.contains(where: { $0.appBundleID == preferred }) {
-                preferredSourceMissStreak = 0
-            } else {
-                preferredSourceMissStreak += 1
-                if preferredSourceMissStreak >= preferredSourceMissLimit {
-                    preferredBundleID = nil
-                    userPinnedSource = false
-                    preferredSourceMissStreak = 0
-                }
-            }
-        }
-
-        // Auto-switch to newly playing source only until the user explicitly picks one.
-        if !userPinnedSource,
-           let newlyPlaying = playingSources.first(where: { $0.appBundleID != lastPlayingBundleID }) {
-            preferredBundleID = newlyPlaying.appBundleID
-        }
-        lastPlayingBundleID = playingSources.first?.appBundleID
-        
-        if let preferred = preferredBundleID,
-           let idx = newSources.firstIndex(where: { $0.appBundleID == preferred }) {
-            self.activeSourceIndex = idx
-        } else {
-            if let idx = newSources.firstIndex(where: { $0.isPlaying }) {
-                self.activeSourceIndex = idx
-            } else {
-                self.activeSourceIndex = 0
-            }
-        }
-        
+        availableSources = newSources
+        let shown = picker.update(
+            newSources.map { .init(id: Self.id(of: $0), isPlaying: $0.isPlaying) },
+            frontmost: NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        )
+        activeSourceIndex = newSources.firstIndex { Self.id(of: $0) == shown } ?? 0
         updateCurrentMedia()
     }
 
-    private func sourceKey(for source: MediaInfo) -> String {
-        "\(source.appBundleID ?? source.appName)|\(source.title)"
-    }
-    
+    private static func id(of source: MediaInfo) -> String { source.appBundleID ?? source.appName }
+
     private func updateCurrentMedia() {
         if availableSources.isEmpty {
             currentMedia = nil
@@ -347,15 +282,13 @@ final class MediaManager: NSObject, ObservableObject {
         } else {
             nextIdx = (nextIdx - 1 + availableSources.count) % availableSources.count
         }
-        preferredBundleID = availableSources[nextIdx].appBundleID
-        userPinnedSource = true
+        picker.pin(Self.id(of: availableSources[nextIdx]))
         activeSourceIndex = nextIdx
     }
 
     func selectSource(at index: Int) {
         guard availableSources.indices.contains(index) else { return }
-        preferredBundleID = availableSources[index].appBundleID
-        userPinnedSource = true
+        picker.pin(Self.id(of: availableSources[index]))
         activeSourceIndex = index
     }
     
@@ -416,6 +349,7 @@ final class MediaManager: NSObject, ObservableObject {
 
     func sendCommand(_ command: String, bundleID: String?, fallbackAppName: String?) {
         guard !isCommandInFlight else { return }
+        if let currentMedia { picker.pin(Self.id(of: currentMedia)) }
         isCommandInFlight = true
         debounceItem?.cancel()
         delayedFetchItem?.cancel()
@@ -423,7 +357,8 @@ final class MediaManager: NSObject, ObservableObject {
             command,
             bundleID: bundleID,
             fallbackAppName: fallbackAppName,
-            currentMedia: currentMedia
+            currentMedia: currentMedia,
+            isOnlySource: availableSources.count <= 1
         ) { [weak self] in
             self?.finishMediaCommand()
         }

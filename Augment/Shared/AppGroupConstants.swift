@@ -238,6 +238,10 @@ public enum AppGroupKey {
     public static let finderMiddleClickEnabled = "augment.finderMiddleClickEnabled"
     public static let finderPasteImageEnabled = "augment.finderPasteImageEnabled"
     public static let finderF2Enabled = "augment.finderF2Enabled"
+    public static let dockScrollEnabled = "augment.dockScrollEnabled"
+    public static let snapExtrasEnabled = "augment.snapExtrasEnabled"
+    /// Bundle IDs whose copies never enter the clipboard history.
+    public static let clipboardIgnoredApps = "augment.clipboardIgnoredApps"
     public static let clipboardScreenshotsEnabled = "augment.clipboardScreenshotsEnabled"
     public static let finderEnterBehavior = "augment.finderEnterBehavior"
     public static let fileCutPasteEnabled = "augment.fileCutPasteEnabled"
@@ -306,6 +310,9 @@ public enum AppGroupKey {
     public static let awakeLidClosed = "augment.awakeLidClosed"
     public static let clipboardPanelEnabled = "augment.clipboardPanelEnabled"
     public static let meetingsEnabled = "augment.meetingsEnabled"
+    public static let screenshotToolEnabled = "augment.screenshotToolEnabled"
+    public static let screenshotFreezeEnabled = "augment.screenshotFreezeEnabled"
+    public static let notchGlassEnabled = "augment.notchGlassEnabled"
     public static let screenshotShelfEnabled = "augment.screenshotShelfEnabled"
     public static let finderExtraMenuEnabled = "augment.finderExtraMenuEnabled"
     /// Persisted text of the notch quick-note scratchpad.

@@ -27,6 +27,9 @@ struct GeneralPage: View {
 
             Section {
                 FeatureToggle("set.scroll", isOn: $preferences.mouseScrollReversed, needs: AppGroupKey.mouseScrollReversed)
+                FeatureToggle("set.swipe", isOn: $preferences.trackpadTitleSwipe, needs: AppGroupKey.trackpadTitleSwipe)
+                FeatureToggle("set.tap3", isOn: $preferences.trackpadMiddleClick, needs: AppGroupKey.trackpadMiddleClick)
+                if preferences.trackpadMiddleClick && TrackpadTapService.isTapTaken { Caption("set.tap3.taken") }
             } header: {
                 Text(Localizer.string("set.mouse"))
             }

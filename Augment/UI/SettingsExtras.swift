@@ -13,18 +13,7 @@ struct SettingsPage<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                Image(systemName: tab.systemImage)
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 38, height: 38)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(tab.tintColor.gradient))
-                    .shadow(color: tab.tintColor.opacity(0.35), radius: 6, y: 3)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(tab.title).font(.title2.weight(.semibold))
-                    Text(Localizer.string("set.\(tab.rawValue).sub")).font(.callout).foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 8)
+            SettingsPageHeader(tab: tab) {
                 if let demo = tab.demo {
                     // Names what the picture below is showing.
                     Text(Localizer.string(stage.feature ?? demo))
@@ -56,6 +45,28 @@ struct SettingsPage<Content: View>: View {
     }
 }
 
+struct SettingsPageHeader<Accessory: View>: View {
+    let tab: SettingsTab
+    @ViewBuilder let accessory: Accessory
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: tab.systemImage)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 38, height: 38)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(tab.tintColor.gradient))
+                .shadow(color: tab.tintColor.opacity(0.35), radius: 6, y: 3)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(tab.title).font(.title2.weight(.semibold))
+                Text(Localizer.string("set.\(tab.rawValue).sub")).font(.callout).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            accessory
+        }
+    }
+}
+
 /// The small coloured icon in front of a feature.
 enum FeatureIcon {
     private static let all: [String: (String, Color)] = [
@@ -64,7 +75,7 @@ enum FeatureIcon {
         "set.switcher": ("rectangle.stack.fill", .cyan), "set.snap": ("rectangle.split.2x1.fill", .blue),
         "set.snap_more": ("rectangle.split.3x1.fill", .indigo), "set.layouts": ("square.grid.2x2.fill", .purple),
         "set.desktop": ("menubar.dock.rectangle", .teal), "set.arrangements": ("rectangle.3.group.fill", .orange),
-        "set.scroll": ("computermouse.fill", .teal), "set.color": ("eyedropper", .orange), "set.devices": ("battery.75percent", .green),
+        "set.scroll": ("computermouse.fill", .teal), "set.swipe": ("hand.draw.fill", .blue), "set.tap3": ("hand.tap.fill", .purple), "set.color": ("eyedropper", .orange), "set.devices": ("battery.75percent", .green),
         "set.cut": ("scissors", .orange), "set.paste_image": ("photo.fill", .pink), "set.enter": ("return", .blue),
         "set.f2": ("character.cursor.ibeam", .indigo), "set.backspace": ("delete.left.fill", .gray),
         "set.blank_click": ("arrow.turn.left.up", .teal), "set.middle_tab": ("plus.rectangle.on.rectangle", .cyan),

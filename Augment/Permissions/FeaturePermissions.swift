@@ -81,6 +81,8 @@ enum FeatureRequirements {
              AppGroupKey.showDesktopEnabled,
              AppGroupKey.windowArrangementsEnabled,
              AppGroupKey.mouseScrollReversed,
+             AppGroupKey.trackpadMiddleClick,
+             AppGroupKey.trackpadTitleSwipe,
              AppGroupKey.finderEnterBehavior,
              AppGroupKey.finderBackspaceEnabled,
              AppGroupKey.finderBlankDoubleClickEnabled,

@@ -168,25 +168,11 @@ private struct QuickPanelView: View {
                         }
                     }
                 }
-                ForEach(displays.displays) { display in
-                    VStack(alignment: .leading, spacing: 5) {
-                        HStack(spacing: 6) {
-                            Image(systemName: display.isBuiltIn ? "laptopcomputer" : "display")
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                            Text(display.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
-                            Spacer()
-                            if display.method == .software {
-                                Text(Localizer.string("displays.method_software"))
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        QuickSlider(value: display.brightness,
-                                    icon: display.brightness < 0.4 ? "sun.min.fill" : "sun.max.fill") {
-                            displays.setBrightness($0, for: display.id)
-                        }
-                    }
+                if displays.displays.count > 1 {
+                    FoldRow(title: "quick.each_display", isOpen: $preferences.quickPanelDisplaysOpen)
+                }
+                if displays.displays.count == 1 || preferences.quickPanelDisplaysOpen {
+                    ForEach(displays.displays) { displayRow($0) }
                 }
             }
             }
@@ -243,6 +229,8 @@ private struct QuickPanelView: View {
         .frame(width: QuickPanelController.width)
         .modifier(QuickPanelBackground())
         .onAppear { batteries.refresh() }
+        .onChange(of: preferences.quickPanelDisplaysOpen) { _ in QuickPanelController.shared.contentSizeChanged() }
+        .onChange(of: preferences.quickPanelMixerOpen) { _ in QuickPanelController.shared.contentSizeChanged() }
         .onChange(of: batteries.devices.count) { _ in QuickPanelController.shared.contentSizeChanged() }
         .onChange(of: displays.displays.count) { _ in QuickPanelController.shared.contentSizeChanged() }
     }
@@ -291,10 +279,32 @@ private struct QuickPanelView: View {
         .padding(.horizontal, 4)
     }
 
+    private func displayRow(_ display: ManagedDisplay) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Image(systemName: display.isBuiltIn ? "laptopcomputer" : "display")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                Text(display.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                Spacer()
+                if display.method == .software {
+                    Text(Localizer.string("displays.method_software"))
+                        .font(.system(size: 10))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            QuickSlider(value: display.brightness,
+                        icon: display.brightness < 0.4 ? "sun.min.fill" : "sun.max.fill") {
+                displays.setBrightness($0, for: display.id)
+            }
+        }
+    }
+
     @ViewBuilder
     private var mixerSection: some View {
         if #available(macOS 14.2, *), preferences.volumeMixerEnabled {
-            QuickMixerList()
+            FoldRow(title: "quick.app_volumes", isOpen: $preferences.quickPanelMixerOpen)
+            if preferences.quickPanelMixerOpen { QuickMixerList() }
         } else {
             Button {
                 openSettings(.system)
@@ -405,6 +415,30 @@ private struct QuickPanelView: View {
     private func openSettings(_ tab: SettingsTab?) {
         QuickPanelController.shared.close()
         NotificationCenter.default.post(name: QuickPanelController.openSettingsNotification, object: tab?.rawValue)
+    }
+}
+
+/// Opens and closes the rows below it; the panel remembers which are open.
+private struct FoldRow: View {
+    let title: String
+    @Binding var isOpen: Bool
+
+    var body: some View {
+        Button { isOpen.toggle() } label: {
+            HStack(spacing: 6) {
+                Text(Localizer.string(title)).font(.system(size: 12, weight: .medium))
+                Spacer()
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+                    .animation(.easeOut(duration: 0.15), value: isOpen)
+            }
+            .frame(height: 22)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(Localizer.string(isOpen ? "quick.open" : "quick.closed"))
     }
 }
 

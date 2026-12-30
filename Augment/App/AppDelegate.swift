@@ -196,6 +196,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         ShowDesktopService.shared.stop()
         WindowArrangementService.shared.stop()
         ScrollDirectionService.shared.stop()
+        TrackpadTapService.shared.stop()
+        TitleBarSwipeService.shared.stop()
         windowSwitcherService.stop()
         QuickPanelController.shared.close()
         DisplayBrightnessService.shared.restoreSoftwareDimming()
@@ -285,6 +287,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(withTitle: Localizer.string("menu.tour"),
                      action: #selector(showTour),
                      keyEquivalent: "").target = self
+        menu.addItem(withTitle: Localizer.string("apps.menu"), action: #selector(showApps), keyEquivalent: "").target = self
         if preferences.windowArrangementsEnabled {
             let item = menu.addItem(withTitle: Localizer.string("arr.menu"), action: nil, keyEquivalent: "")
             let submenu = NSMenu()
@@ -319,6 +322,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func saveArrangement() { WindowArrangementService.shared.saveCurrent() }
+
+    @objc private func showApps() {
+        NotificationCenter.default.post(name: QuickPanelController.openSettingsNotification, object: SettingsTab.apps.rawValue)
+    }
 
     @objc private func checkForUpdates() { UpdateService.shared.checkNow() }
 
@@ -417,6 +424,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         requestPermissionsWhenEnabled(preferences.$fileCutPasteEnabled, key: AppGroupKey.fileCutPasteEnabled)
         requestPermissionsWhenEnabled(preferences.$showDesktopEnabled, key: AppGroupKey.showDesktopEnabled)
         requestPermissionsWhenEnabled(preferences.$windowArrangementsEnabled, key: AppGroupKey.windowArrangementsEnabled)
+        requestPermissionsWhenEnabled(preferences.$trackpadMiddleClick, key: AppGroupKey.trackpadMiddleClick)
+        requestPermissionsWhenEnabled(preferences.$trackpadTitleSwipe, key: AppGroupKey.trackpadTitleSwipe)
         requestPermissionsWhenEnabled(preferences.$mouseScrollReversed, key: AppGroupKey.mouseScrollReversed)
         requestPermissionsWhenEnabled(preferences.$snapLayoutsEnabled, key: AppGroupKey.snapLayoutsEnabled)
         requestPermissionsWhenEnabled(preferences.$windowSwitcherEnabled, key: AppGroupKey.windowSwitcherEnabled)
@@ -537,6 +546,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Needs Accessibility; called again the moment that is granted.
         preferences.mouseScrollReversed && AXIsProcessTrusted() ? ScrollDirectionService.shared.start() : ScrollDirectionService.shared.stop()
+        preferences.trackpadMiddleClick && AXIsProcessTrusted() ? TrackpadTapService.shared.start() : TrackpadTapService.shared.stop()
+        TitleBarSwipeService.shared.onSwipe = { [weak self] in self?.windowSnappingService.snap($0, direction: $1) }
+        preferences.trackpadTitleSwipe && AXIsProcessTrusted() ? TitleBarSwipeService.shared.start() : TitleBarSwipeService.shared.stop()
         preferences.windowArrangementsEnabled ? WindowArrangementService.shared.start() : WindowArrangementService.shared.stop()
         AccessoryBatteryService.shared.onLow = { [weak self] in self?.notchService.accessoryLow($0) }
         preferences.deviceBatteriesEnabled ? AccessoryBatteryService.shared.start() : AccessoryBatteryService.shared.stop()
@@ -674,6 +686,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             preferences.$clipboardPanelEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$screenshotToolEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$windowArrangementsEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            preferences.$trackpadMiddleClick.dropFirst().map { _ in () }.eraseToAnyPublisher(),
+            preferences.$trackpadTitleSwipe.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$mouseScrollReversed.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$deviceBatteriesEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),
             preferences.$colorPickerEnabled.dropFirst().map { _ in () }.eraseToAnyPublisher(),

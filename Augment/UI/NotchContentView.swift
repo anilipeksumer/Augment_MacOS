@@ -284,6 +284,7 @@ struct NotchContentView: View {
             case .zip: ShelfActions.zip(urls) { archive in
                 if let archive { viewModel.addShelfItem(url: archive) }
             }
+            case .uninstall: ShelfActions.uninstall(urls[0])
             }
         }
         return true
@@ -406,6 +407,34 @@ struct NotchContentView: View {
         })
     }
 
+    /// Shrink, convert and PDF for the files it is given.
+    @ViewBuilder
+    private func fileToolItems(_ urls: [URL], all: Bool) -> some View {
+        let images = urls.filter(FileTools.isImage)
+        let pages = urls.filter { FileTools.isImage($0) || FileTools.isPDF($0) }
+        if !images.isEmpty {
+            Button {
+                let suffix = Localizer.string("files.small")
+                runTool(images) { FileTools.shrink($0, suffix: suffix, to: $1) }
+            } label: { Label(Localizer.string(all ? "files.shrink_all" : "files.shrink"), systemImage: "arrow.down.right.and.arrow.up.left") }
+            Menu {
+                ForEach(FileTools.ImageFormat.allCases, id: \.self) { format in
+                    Button(format.rawValue.uppercased()) { runTool(images) { FileTools.convert($0, to: format, in: $1) } }
+                }
+            } label: { Label(Localizer.string(all ? "files.convert_all" : "files.convert"), systemImage: "arrow.triangle.2.circlepath") }
+        }
+        if all ? pages.count > 1 : !images.isEmpty {
+            Button {
+                let name = pages[0].deletingPathExtension().lastPathComponent
+                runTool([pages[0]]) { _, folder in FileTools.makePDF(pages, name: name, in: folder) }
+            } label: { Label(Localizer.string(all ? "files.pdf_all" : "files.pdf"), systemImage: "doc.richtext") }
+        }
+    }
+
+    private func runTool(_ urls: [URL], _ work: @escaping (URL, URL) -> URL?) {
+        ShelfActions.make(urls, work) { made in made.forEach { viewModel.addShelfItem(url: $0) } }
+    }
+
     /// AirDrop / zip / clear for everything on the shelf.
     private var shelfActionsMenu: some View {
         Menu {
@@ -419,6 +448,7 @@ struct NotchContentView: View {
             } label: {
                 Label(Localizer.string("notch.zip_all"), systemImage: "doc.zipper")
             }
+            fileToolItems(viewModel.shelfItems.map(\.url), all: true)
             Divider()
             Button(role: .destructive) { viewModel.clearShelf() } label: {
                 Label(Localizer.string("notch.clear_shelf"), systemImage: "trash")
@@ -962,6 +992,11 @@ struct NotchContentView: View {
                                     Button(Localizer.string("notch.reveal")) { NSWorkspace.shared.activateFileViewerSelecting([item.url]) }
                                     Button(Localizer.string("notch.copy")) { viewModel.copyToClipboard(item) }
                                     Divider()
+                                    fileToolItems([item.url], all: false)
+                                    if item.url.pathExtension == "app" {
+                                        Button(Localizer.string("apps.menu")) { ShelfActions.uninstall(item.url) }
+                                    }
+                                    Divider()
                                     Button(Localizer.string("notch.remove"), role: .destructive) { viewModel.removeShelfItem(item) }
                                 }
                             }
@@ -977,6 +1012,9 @@ struct NotchContentView: View {
                         dropZone(.shelf, title: Localizer.string("notch.drop_shelf"), icon: "tray.and.arrow.down.fill")
                         dropZone(.airdrop, title: "AirDrop", icon: "dot.radiowaves.left.and.right")
                         dropZone(.zip, title: Localizer.string("notch.drop_zip"), icon: "doc.zipper")
+                        if ShelfActions.isDraggingApp {
+                            dropZone(.uninstall, title: Localizer.string("notch.drop_uninstall"), icon: "trash.fill")
+                        }
                     }
                     .padding(8)
                 }
@@ -1216,7 +1254,7 @@ final class ShelfPreview: NSObject, ObservableObject, QLPreviewPanelDataSource, 
 
 // MARK: - Drop zones
 
-enum DropZone: Hashable { case shelf, airdrop, zip }
+enum DropZone: Hashable { case shelf, airdrop, zip, uninstall }
 
 private struct DropZoneFramesKey: PreferenceKey {
     static var defaultValue: [DropZone: CGRect] = [:]
@@ -1263,6 +1301,37 @@ enum ShelfActions {
         guard !urls.isEmpty, let service = NSSharingService(named: .sendViaAirDrop) else { return }
         NSApp.activate(ignoringOtherApps: true)
         service.perform(withItems: urls)
+    }
+
+    /// A single app is being dragged, so removing it is offered too.
+    static var isDraggingApp: Bool {
+        let urls = NSPasteboard(name: .drag).readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        return urls.count == 1 && urls[0].pathExtension == "app"
+    }
+
+    /// Shows the app on the Apps page; nothing is removed until it's confirmed there.
+    static func uninstall(_ url: URL) {
+        AppRemovalService.pending = url
+        NotificationCenter.default.post(name: QuickPanelController.openSettingsNotification, object: SettingsTab.apps.rawValue)
+        // For when the page is already open.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+            if AppRemovalService.pending == url { NotificationCenter.default.post(name: AppRemovalService.showNotification, object: url) }
+        }
+    }
+
+    /// Runs one of the file tools on each file in the background; the
+    /// results go to Downloads. Beeps if any of them didn't work out.
+    static func make(_ urls: [URL], _ work: @escaping (URL, URL) -> URL?, completion: @escaping @MainActor ([URL]) -> Void) {
+        let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first ?? FileManager.default.temporaryDirectory
+        DispatchQueue.global(qos: .userInitiated).async {
+            let made = urls.compactMap { url in autoreleasepool { work(url, downloads) } }
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    if made.count == urls.count { NSSound(named: "Pop")?.play() } else { NSSound.beep() }
+                    completion(made)
+                }
+            }
+        }
     }
 
     /// Zips the files into ~/Downloads ("Augment 2026-09-28 21.40.zip") in

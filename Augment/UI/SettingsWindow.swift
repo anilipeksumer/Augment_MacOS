@@ -86,6 +86,8 @@ struct SettingsRootView: View {
                 case .clipboard: ClipboardPage()
                 case .shot: ScreenshotPage()
                 case .system: SystemPage()
+                case .apps: AppsPage()
+                case .disk: DiskPage()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -210,7 +212,7 @@ private struct SettingsSidebar: View {
 /// The Settings pages, in sidebar order: the app itself, then one page for
 /// each part of macOS that Augment changes.
 enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
-    case general, dock, windows, finder, notch, clipboard, shot, system
+    case general, dock, windows, finder, notch, clipboard, shot, system, apps, disk
 
     var id: String { rawValue }
 
@@ -226,13 +228,15 @@ enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
         case .clipboard: return "list.clipboard.fill"
         case .shot: return "camera.viewfinder"
         case .system: return "speaker.wave.2.fill"
+        case .apps: return "trash.fill"
+        case .disk: return "internaldrive.fill"
         }
     }
 
     /// The feature on the page's stage until another one is pointed at.
     var demo: String? {
         switch self {
-        case .general: return nil
+        case .general, .apps, .disk: return nil
         case .dock: return "set.previews"
         case .windows: return "set.snap"
         case .finder: return "set.cut"
@@ -253,6 +257,8 @@ enum SettingsTab: String, CaseIterable, Identifiable, Hashable {
         case .clipboard: return .orange
         case .shot: return .pink
         case .system: return .red
+        case .apps: return .indigo
+        case .disk: return .teal
         }
     }
 }

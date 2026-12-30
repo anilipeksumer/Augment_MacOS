@@ -333,6 +333,17 @@ enum FuncTest {
                 finish()
                 return
             }
+            if CommandLine.arguments.contains("--gestures") {
+                await testGestures()
+                await testLargeFiles()
+                finish()
+                return
+            }
+            if CommandLine.arguments.contains("--apps") {
+                await testAppRemoval()
+                finish()
+                return
+            }
             if CommandLine.arguments.contains("--arrange") {
                 await testArrangements()
                 await testScrollDirection()
@@ -742,6 +753,25 @@ enum FuncTest {
             try? await Task.sleep(nanoseconds: 700_000_000)
             shoot(window, "new-\(tab)")
         }
+        NotificationCenter.default.post(name: SettingsRootView.selectTabNotification, object: "apps")
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        shoot(window, "new-apps")
+        NotificationCenter.default.post(name: AppRemovalService.showNotification, object: URL(fileURLWithPath: "/Applications/Discord.app"))
+        try? await Task.sleep(nanoseconds: 4_000_000_000)
+        shoot(window, "new-app")
+        NotificationCenter.default.post(name: SettingsRootView.selectTabNotification, object: "disk")
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        shoot(window, "new-disk")
+        let samples = [("Movies/Tatil 2025.mov", 8_400_000_000, true), ("Downloads/Kurulum.dmg", 5_100_000_000, false), ("Documents/Yedek.zip", 730_000_000, false)].map {
+            LargeFile(url: FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent($0.0), size: Int64($0.1), modified: Date(), isInCloud: $0.2)
+        }
+        let list = NSWindow(contentRect: CGRect(x: -6000, y: -6000, width: 640, height: 480), styleMask: [.borderless], backing: .buffered, defer: false)
+        list.isReleasedWhenClosed = false
+        list.contentView = NSHostingView(rootView: DiskPage(files: samples, ticked: [samples[0].id]))
+        list.orderFrontRegardless()
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        shoot(list, "new-disk-list")
+        list.close()
         (preferences.windowArrangementsEnabled, preferences.colorPickerEnabled) = (saved.0, saved.1)
         service.setForTesting(saved.2)
 
@@ -952,6 +982,8 @@ enum FuncTest {
         notch.start(preferences: .shared)
         AccessoryBatteryService.shared.start()
         ScrollDirectionService.shared.start()
+        TrackpadTapService.shared.start()
+        TitleBarSwipeService.shared.start()
         WindowArrangementService.shared.start()
         QuickPanelController.shared.open(below: nil)
         try? await Task.sleep(nanoseconds: 1_500_000_000)
@@ -1269,8 +1301,11 @@ enum FuncTest {
         task.arguments = ["-g", "assertions"]
         let pipe = Pipe()
         task.standardOutput = pipe
-        try? task.run(); task.waitUntilExit()
-        let out = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        guard (try? task.run()) != nil else { return false }
+        let output = pipe.fileHandleForReading.readDataToEndOfFile()
+        task.waitUntilExit()
+        // pmset cuts long names, which can leave half a character behind.
+        let out = String(decoding: output, as: UTF8.self)
         // Only this process; the installed app may be keeping the Mac awake too.
         let own = "pid \(ProcessInfo.processInfo.processIdentifier)("
         return out.split(separator: "\n").contains { $0.contains(own) && $0.contains("Augment: keep awake") }
@@ -1517,10 +1552,14 @@ enum FuncTest {
 
         // Quick panel and clipboard panel, same off-screen approach.
         DisplayBrightnessService.shared.refresh()
+        let folds = (SharedPreferences.shared.quickPanelDisplaysOpen, SharedPreferences.shared.quickPanelMixerOpen)
+        defer { (SharedPreferences.shared.quickPanelDisplaysOpen, SharedPreferences.shared.quickPanelMixerOpen) = folds }
         for (name, view, size, dark) in [("quick-light", QuickPanelController.previewView(), CGSize(width: 340, height: 900), false),
                                          ("quick-dark", QuickPanelController.previewView(), CGSize(width: 340, height: 900), true),
                                          ("clipboard-light", ClipboardPanelController.shared.previewView(), CGSize(width: 440, height: 460), false),
                                          ("clipboard-dark", ClipboardPanelController.shared.previewView(), CGSize(width: 440, height: 460), true)] {
+            SharedPreferences.shared.quickPanelDisplaysOpen = name == "quick-dark"
+            SharedPreferences.shared.quickPanelMixerOpen = name == "quick-dark"
             let window = NSWindow(contentRect: CGRect(x: -5000, y: -5000, width: size.width, height: size.height),
                                   styleMask: [.borderless], backing: .buffered, defer: false)
             // Roughly what the glass looks like over a typical desktop.
@@ -1892,6 +1931,112 @@ enum FuncTest {
         record("⌘Z after paste moves the file back", back && goneFromDest, "inSource=\(back) goneFromDest=\(goneFromDest)")
         service.stop()
         _ = runScript("tell application \"Finder\" to close front window")
+    }
+
+    // MARK: - Trackpad and large files
+
+    private static func testGestures() async {
+        TrackpadTapService.shared.start()
+        record("The trackpad can be read", TrackpadTapService.shared.padCount > 0, "\(TrackpadTapService.shared.padCount)")
+        TrackpadTapService.shared.stop()
+
+        // Swipes made up at Dictionary's title bar; the pointer stays put.
+        let id = "com.apple.Dictionary"
+        func running() -> NSRunningApplication? { NSRunningApplication.runningApplications(withBundleIdentifier: id).first }
+        guard AXIsProcessTrusted(), running() == nil, let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else {
+            return fail("Swiping a title bar places the window", "Dictionary is open or no Accessibility")
+        }
+        _ = try? await NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
+        var window: AXUIElement?
+        for _ in 0..<30 where window == nil {
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            window = (running()?.processIdentifier).flatMap { ArrangementWindows.windows(pid: $0).first }
+        }
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        if let window, let before = ArrangementWindows.frame(window) {
+            let snapping = WindowSnappingService(), service = TitleBarSwipeService.shared
+            service.onSwipe = { snapping.snap($0, direction: $1) }
+            service.start()
+            let natural = UserDefaults.standard.object(forKey: "com.apple.swipescrolldirection") as? Bool ?? true
+            func swipe(_ dx: Int32, _ dy: Int32, below: CGFloat) async -> CGRect {
+                let frame = ArrangementWindows.frame(window) ?? .zero, sign: Int32 = natural ? 1 : -1
+                for phase in [Int64(1)] + Array(repeating: 2, count: 10) + [4] {
+                    let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: phase == 4 ? 0 : dy * sign, wheel2: phase == 4 ? 0 : dx * sign, wheel3: 0)
+                    event?.setIntegerValueField(.scrollWheelEventScrollPhase, value: phase)
+                    event?.location = CGPoint(x: frame.midX, y: frame.minY + below)
+                    event?.post(tap: .cgSessionEventTap)
+                    try? await Task.sleep(nanoseconds: 12_000_000)
+                }
+                try? await Task.sleep(nanoseconds: 900_000_000)
+                return ArrangementWindows.frame(window) ?? .zero
+            }
+            let content = await swipe(-10, 0, below: 200)
+            let left = await swipe(-10, 0, below: 8)
+            let full = await swipe(0, -10, below: 8)
+            let back = await swipe(0, 10, below: 8)
+            service.stop()
+            record("Scrolling inside a window doesn't move it", content == before, "\(content)")
+            record("Swiping a title bar places the window", left.minX < full.midX && left.width < full.width && left.height > 400 && full.width > left.width * 1.4,
+                   "before=\(before) left=\(left) full=\(full)")
+            record("Swiping down puts it back", abs(back.width - before.width) < 4 && abs(back.minX - before.minX) < 4, "\(back)")
+        } else {
+            fail("Swiping a title bar places the window", "no window")
+        }
+        running()?.terminate()
+    }
+
+    private static func testLargeFiles() async {
+        let manager = FileManager.default
+        let folder = manager.temporaryDirectory.appendingPathComponent("AugmentLarge-\(UUID().uuidString)")
+        for (name, size) in [("a/big.bin", 900_000), ("mid.bin", 500_000), ("small.bin", 1_000), (".hidden/x.bin", 900_000),
+                             ("Pics.photoslibrary/x.bin", 900_000), ("Pack.rtfd/x.bin", 700_000)] {
+            let url = folder.appendingPathComponent(name)
+            try? manager.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? Data((0..<size).map { UInt8(truncatingIfNeeded: $0) }).write(to: url)
+        }
+        let names = LargeFiles.scan(folder, minimum: 100_000).map(\.url.lastPathComponent)
+        try? manager.removeItem(at: folder)
+        record("Large files are listed by size, libraries left out", names == ["big.bin", "Pack.rtfd", "mid.bin"], "\(names)")
+
+        let start = Date()
+        let real = await Task.detached { LargeFiles.scan(manager.homeDirectoryForCurrentUser).count }.value
+        lines.append("INFO  home folder: \(real) files in \(String(format: "%.1f", Date().timeIntervalSince(start))) s")
+    }
+
+    // MARK: - Removing apps
+
+    /// Removes a made-up app for real. Other apps are only looked at.
+    private static func testAppRemoval() async {
+        let manager = FileManager.default, home = manager.homeDirectoryForCurrentUser
+        let installed = await Task.detached { AppRemovalService.installed() }.value
+        record("Apps are listed", installed.count > 5 && !installed.contains { $0.bundleID == Bundle.main.bundleIdentifier || $0.url.path.hasPrefix("/System/") },
+               "\(installed.count)")
+        for name in CommandLine.arguments.compactMap({ $0.hasPrefix("look=") ? String($0.dropFirst(5)) : nil }) {
+            guard let app = installed.first(where: { $0.name == name }) else { continue }
+            for file in await Task.detached(operation: { AppRemovalService.leftovers(of: app) }).value {
+                lines.append("INFO  \(name) \(file.confidence): \(file.url.path)")
+            }
+        }
+        let id = "com.ipeksumer.augment-removal-test", name = "Augment Removal Test"
+        let applications = home.appendingPathComponent("Applications"), hadFolder = manager.fileExists(atPath: applications.path)
+        let bundle = applications.appendingPathComponent(name + ".app")
+        let library = home.appendingPathComponent("Library")
+        let files = ["Application Support/\(id)/data.txt", "Caches/\(id)/c", "Preferences/\(id).plist"].map { library.appendingPathComponent($0) }
+        let canary = library.appendingPathComponent("Caches/\(id).canary/c")
+        for file in files + [canary, bundle.appendingPathComponent("Contents/MacOS/run")] {
+            try? manager.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try? "x".write(to: file, atomically: true, encoding: .utf8)
+        }
+        NSDictionary(dictionary: ["CFBundleIdentifier": id, "CFBundleExecutable": "run", "CFBundlePackageType": "APPL", "CFBundleShortVersionString": "1.0"])
+            .write(to: bundle.appendingPathComponent("Contents/Info.plist"), atomically: true)
+        guard let app = AppRemovalService.app(at: bundle) else { return fail("A removed app and its files go to the Trash", "not recognised") }
+        let found = await Task.detached { AppRemovalService.leftovers(of: app) }.value
+        record("Its files are found, a similar app's aren't", found.count == 3 && found.allSatisfy { $0.confidence == .certain }, "\(found.map(\.url.lastPathComponent))")
+        let outcome = await AppRemovalService.remove(app, with: found.map(\.url))
+        record("A removed app and its files go to the Trash", outcome == .removed(leftBehind: []) && !manager.fileExists(atPath: bundle.path)
+               && !files.contains { manager.fileExists(atPath: $0.path) } && manager.fileExists(atPath: canary.path), "\(outcome)")
+        try? manager.removeItem(at: canary.deletingLastPathComponent())
+        if !hadFolder { try? manager.removeItem(at: applications) }
     }
 
     // MARK: - Arrangements, scrolling, accessories

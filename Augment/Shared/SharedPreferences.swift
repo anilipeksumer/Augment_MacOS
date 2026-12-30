@@ -411,6 +411,12 @@ public final class SharedPreferences: ObservableObject {
     @Published public var windowArrangements: String {
         didSet { write(windowArrangements, AppGroupKey.windowArrangements) }
     }
+    @Published public var trackpadMiddleClick: Bool {
+        didSet { write(trackpadMiddleClick, AppGroupKey.trackpadMiddleClick) }
+    }
+    @Published public var trackpadTitleSwipe: Bool {
+        didSet { write(trackpadTitleSwipe, AppGroupKey.trackpadTitleSwipe) }
+    }
     @Published public var mouseScrollReversed: Bool {
         didSet { write(mouseScrollReversed, AppGroupKey.mouseScrollReversed) }
     }
@@ -443,6 +449,12 @@ public final class SharedPreferences: ObservableObject {
     }
     @Published public var quickPanelSound: Bool {
         didSet { write(quickPanelSound, AppGroupKey.quickPanelSound) }
+    }
+    @Published public var quickPanelDisplaysOpen: Bool {
+        didSet { write(quickPanelDisplaysOpen, AppGroupKey.quickPanelDisplaysOpen) }
+    }
+    @Published public var quickPanelMixerOpen: Bool {
+        didSet { write(quickPanelMixerOpen, AppGroupKey.quickPanelMixerOpen) }
     }
     @Published public var quickPanelMic: Bool {
         didSet { write(quickPanelMic, AppGroupKey.quickPanelMic) }
@@ -553,6 +565,8 @@ public final class SharedPreferences: ObservableObject {
         self.quickPanelDisplays = Self.loadBool(AppGroupKey.quickPanelDisplays, reg)
         self.quickPanelStats = Self.loadBool(AppGroupKey.quickPanelStats, reg)
         self.quickPanelSound = Self.loadBool(AppGroupKey.quickPanelSound, reg)
+        self.quickPanelDisplaysOpen = Self.loadBool(AppGroupKey.quickPanelDisplaysOpen, reg)
+        self.quickPanelMixerOpen = Self.loadBool(AppGroupKey.quickPanelMixerOpen, reg)
         self.quickPanelMic = Self.loadBool(AppGroupKey.quickPanelMic, reg)
         self.quickPanelMeetings = Self.loadBool(AppGroupKey.quickPanelMeetings, reg)
         self.quickPanelAwake = Self.loadBool(AppGroupKey.quickPanelAwake, reg)
@@ -572,6 +586,8 @@ public final class SharedPreferences: ObservableObject {
         self.screenshotToolEnabled = Self.loadBool(AppGroupKey.screenshotToolEnabled, reg)
         self.windowArrangementsEnabled = Self.loadBool(AppGroupKey.windowArrangementsEnabled, reg)
         self.windowArrangements = Self.loadString(AppGroupKey.windowArrangements, reg) ?? ""
+        self.trackpadMiddleClick = Self.loadBool(AppGroupKey.trackpadMiddleClick, reg)
+        self.trackpadTitleSwipe = Self.loadBool(AppGroupKey.trackpadTitleSwipe, reg)
         self.mouseScrollReversed = Self.loadBool(AppGroupKey.mouseScrollReversed, reg)
         self.colorPickerEnabled = Self.loadBool(AppGroupKey.colorPickerEnabled, reg)
         self.deviceBatteriesEnabled = Self.loadBool(AppGroupKey.deviceBatteriesEnabled, reg)

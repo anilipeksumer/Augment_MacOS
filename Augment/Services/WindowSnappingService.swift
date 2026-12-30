@@ -394,7 +394,16 @@ final class WindowSnappingService {
     }
 
     private func snap(direction: SnapDirection) {
-        guard let target = frontWindow() else { return }
+        if let target = frontWindow() { snap(target, direction) }
+    }
+
+    /// For a window that isn't necessarily the one in front.
+    func snap(_ window: AXUIElement, direction: SnapDirection) {
+        guard let frame = axFrame(of: window), let screen = bestScreen(for: frame) else { return }
+        snap(Target(window: window, frame: frame, screen: screen), direction)
+    }
+
+    private func snap(_ target: Target, _ direction: SnapDirection) {
         let visibleFrame = target.screen.visibleFrame  // respects menu bar + Dock
         if direction != .down { rememberFrame(of: target) }
 

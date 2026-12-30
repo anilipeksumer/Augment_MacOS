@@ -43,6 +43,7 @@ Move the pointer to the notch and it opens into a small control center.
 - **File shelf** with real thumbnails and Quick Look — drop files on the notch to keep them, **AirDrop** them or **zip** them.
 - **Clipboard, Note and Pomodoro** a click away, plus a **Mirror** to check yourself before a call.
 - **Upcoming meeting** with a **Join** button, five minutes before it starts.
+- **Quick work on files** — right-click one on the shelf to make an image smaller, convert it to JPG, PNG or HEIC, or make a PDF. The shelf's menu combines everything into one PDF. Originals are never changed.
 - **Screenshots** land on the shelf automatically, with a small arrival animation beside the closed notch.
 - A brief **battery notice** beside the notch when you plug in, unplug or run low.
 - Brightness, volume and **Keep Awake** at the bottom.
@@ -56,7 +57,7 @@ Move the pointer to the notch and it opens into a small control center.
 Click Augment in the menu bar:
 
 - **System** — CPU with a live graph, memory, network, chip temperature.
-- **Displays** — brightness for every screen, including external monitors over DDC/CI.
+- **Displays** — brightness for every screen, including external monitors over DDC/CI. Unfold the list to set each one.
 - **Sound** — output volume, **volume per app**, and **which speaker each app plays on**.
 - **Microphone** mute and **Keep Awake** with durations.
 - **Accessory batteries** — your mouse, keyboard and headphones, if they report their charge to macOS. The notch tells you when one runs low.
@@ -96,10 +97,20 @@ Click Augment in the menu bar:
 - A real **Cut ⌘X / Paste ⌘V** for files, with **⌘Z** to put them back.
 - Press Space on a **folder** to preview what's inside.
 
+## Finding large files
+
+**Settings → Large Files** lists files over 50 MB in your home folder or any folder you choose, biggest first. Tick what you don't need to move it to the Trash. Hidden files, the Library folder and photo or music libraries are left out, and iCloud files are marked because deleting them affects your other devices.
+
+## Uninstalling apps
+
+Drop an app on **Settings → Uninstall Apps** (or on the notch), or pick it from the list. Augment shows the files the app left in your Library, and moves what you tick to the Trash along with it. Files that only might belong to the app start unticked, and nothing is deleted for good.
+
 ## Displays, sound & staying awake
 
 - Your keyboard's **brightness and volume keys work on external monitors** — whichever screen the pointer is on.
 - **Reverse the mouse wheel** without changing the trackpad.
+- **Middle-click** by tapping the trackpad with three fingers.
+- **Swipe a title bar** with two fingers to place the window: left or right half, up to fill, down to put it back.
 - **Day and night brightness** that fades on schedule.
 - **Keep Awake** like Amphetamine: for a while, while certain apps are open, on power, or until a download finishes — even with the lid closed on power.
 - **Pause music when headphones are removed**, even while the mixer is in use.
@@ -110,7 +121,7 @@ Click Augment in the menu bar:
 
 | Area | Feature |
 | --- | --- |
-| Notch | Now Playing, file shelf with Quick Look, drop to shelf / AirDrop / zip, clipboard, quick note, Pomodoro (adjustable), mirror, upcoming meetings, screenshots to shelf, brightness, volume, Keep Awake, calendar & battery styles |
+| Notch | Now Playing, file shelf with Quick Look, image resize & convert, PDF merge, drop to shelf / AirDrop / zip, clipboard, quick note, Pomodoro (adjustable), mirror, upcoming meetings, screenshots to shelf, brightness, volume, Keep Awake, calendar & battery styles |
 | Quick panel | System stats, per-display brightness, all-displays slider, output volume, per-app volume & output, microphone, meetings, accessory batteries, Keep Awake — each section can be hidden |
 | Displays | Native / DDC/CI / software brightness, brightness & volume keys on monitors, on-screen level indicator, day/night schedule |
 | Sound | Volume mixer (macOS 14.2+), per-app output device, pause on headphone removal |
@@ -119,6 +130,7 @@ Click Augment in the menu bar:
 | Windows | ⌥Tab switcher with close / minimize / hide, ⌘-arrow snapping with size cycling, quarters & thirds, move between displays, layout picker, saved arrangements |
 | Finder | Enter modes, Backspace / empty-space double-click to go up, middle-click new tabs, F2 rename, paste images as PNG, file templates, Copy Path, Open in Terminal, Cut & Paste with undo, folder Quick Look |
 | Screenshots | Freeze or live selection, window pick, pen / highlighter / arrow / rectangle / blur, text recognition, copy or save, color picker |
+| Apps & storage | Uninstall with leftover files, by drag and drop or from a list; large file finder |
 | Clipboard | Text, files, images and screenshots; search, pins, ⌘1–⌘9; skips private copies and excluded apps |
 
 </details>

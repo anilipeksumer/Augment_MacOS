@@ -84,4 +84,35 @@ final class ArrangementTests: XCTestCase {
         XCTAssertEqual([low(18, "Keyboard"), low(12, "Keyboard")], [1, 0])
         XCTAssertEqual([low(50), low(9, charging: true)], [0, 0])
     }
+
+    func testThreeFingerTap() {
+        func tap(_ frames: [(Int, Double)], lasts: Double = 0.12, pressed: Bool = false) -> Bool {
+            var gesture = ThreeFingerTap()
+            for (index, frame) in frames.enumerated() {
+                let time = lasts * Double(index) / Double(frames.count)
+                XCTAssertFalse(gesture.add(fingers: frame.0, center: CGPoint(x: frame.1, y: 0.5), isPressed: pressed, time: time))
+            }
+            return gesture.add(fingers: 0, center: .zero, isPressed: false, time: lasts)
+        }
+        XCTAssertTrue(tap([(1, 0.4), (2, 0.45), (3, 0.5), (3, 0.505), (1, 0.6)]))
+        XCTAssertFalse(tap([(2, 0.5), (2, 0.5)]), "two fingers")
+        XCTAssertFalse(tap([(3, 0.5), (4, 0.5), (3, 0.5)]), "four fingers")
+        XCTAssertFalse(tap([(3, 0.5), (3, 0.6)]), "a swipe")
+        XCTAssertFalse(tap([(3, 0.5), (3, 0.5)], lasts: 0.6), "resting")
+        XCTAssertFalse(tap([(3, 0.5), (3, 0.5)], pressed: true), "a real click")
+    }
+
+    func testTitleBarSwipe() {
+        func swipe(_ dx: Double, _ dy: Double, natural: Bool = true) -> [TitleBarSwipe.Direction] {
+            var gesture = TitleBarSwipe()
+            return (0..<20).compactMap { _ in gesture.add(dx: dx, dy: dy, natural: natural) }
+        }
+        XCTAssertEqual(swipe(-8, 1), [.left])
+        XCTAssertEqual(swipe(8, 1), [.right])
+        XCTAssertEqual(swipe(0, -8), [.up])
+        XCTAssertEqual(swipe(0, 8), [.down])
+        XCTAssertEqual(swipe(-8, 0, natural: false), [.right])
+        XCTAssertEqual(swipe(1, 1), [], "too short")
+        XCTAssertEqual(swipe(8, 8), [], "diagonal")
+    }
 }
